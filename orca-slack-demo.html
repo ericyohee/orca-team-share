@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orca Bots × Slack — 团队群聊协作 1:1 交互演示台</title>
+<style>
+  :root {
+    /* Outer stage harmonized 1:1 with orca-team-demo.html */
+    --bg-stage: #0a0a0a;
+    --bg-bezel: rgba(3, 3, 3, 0.90);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.13);
+
+    /* Authentic Slack Dark Desktop palette */
+    --slack-top: #121016;
+    --slack-rail: #121016;
+    --slack-sidebar: #19171d;
+    --slack-sidebar-hover: rgba(255, 255, 255, 0.06);
+    --slack-sidebar-active: #1164a3;
+    --slack-canvas: #1a1d21;
+    --slack-elevated: #222529;
+    --slack-hover: rgba(255, 255, 255, 0.03);
+    --slack-border: rgba(255, 255, 255, 0.09);
+    --slack-text: #d1d2d3;
+    --slack-text-strong: #f2f3f5;
+    --slack-text-muted: #9a9b9e;
+    --slack-text-dim: #7c7e82;
+    --slack-link: #1d9bd1;
+    --slack-mention-bg: rgba(29, 155, 209, 0.16);
+    --slack-mention-text: #59b9e6;
+    --slack-green: #007a5a;
+    --slack-green-hover: #148567;
+    --slack-online: #2bac76;
+    --slack-unread-badge: #cd2553;
+
+    /* Orca live-link footer bar accents */
+    --orca-bar: #131316;
+    --amber: #f5d599;
+    --amber-dot: #eab308;
+    --mint: #9ee29b;
+    --mint-dot: #22c55e;
+    --coral: #f87171;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", SFMono-Regular, ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-stage);
+    color: var(--slack-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  /* ── Stage Layout (identical framing to orca-team-demo.html) ─────────── */
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 24px 36px;
+    background: var(--bg-stage);
+    overflow: hidden;
+  }
+  body.embed-mode .stage {
+    padding: 6px 12px 8px;
+  }
+  body.embed-mode .top-tabs-wrap {
+    margin-bottom: 8px;
+  }
+  body.embed-mode .window-stage {
+    width: calc(100vw - 24px);
+    height: calc(100vh - 58px);
+  }
+
+  /* ── Top 3-Tab Continuous Progress Pill Bar (1:1 orca.dev) ───────────── */
+  .top-tabs-wrap {
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: center;
+    position: relative;
+    z-index: 20;
+  }
+
+  .tablist {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.028);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+  }
+
+  .tab-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.44);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: color 180ms ease, background 180ms ease;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .tab-btn[aria-selected="true"] {
+    background: rgba(255, 255, 255, 0.095);
+    color: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+
+  .tab-chan-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.42);
+  }
+  .tab-btn[aria-selected="true"] .tab-chan-tag {
+    color: var(--amber);
+  }
+
+  .tab-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  .tab-progress-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    background: rgba(255, 255, 255, 0.68);
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* ── Window Stage & Bezel ────────────────────────────────────────────── */
+  .window-stage {
+    position: relative;
+    width: min(1280px, calc(100vw - 64px));
+    height: min(742px, calc(100vh - 102px));
+    display: flex;
+    align-items: stretch;
+  }
+
+  .ambient-glow {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: -26px;
+    bottom: 14px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, 0.04);
+    filter: blur(64px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .window-bezel {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: var(--bg-bezel);
+    padding: 6px;
+    box-shadow:
+      0 56px 160px -28px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(255, 255, 255, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+  }
+
+  .slack-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 9px;
+    border: 1px solid var(--border-hairline);
+    background: var(--slack-top);
+  }
+
+  /* ── Slack Top Global Bar (macOS Traffic Lights + Search) ────────────── */
+  .slack-topbar {
+    height: 38px;
+    flex-shrink: 0;
+    background: var(--slack-top);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 12px;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 180px;
+  }
+
+  .traffic-lights {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tl {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: block;
+  }
+  .tl-red { background: #ff5f57; }
+  .tl-yellow { background: #ffbd2e; }
+  .tl-green { background: #28c840; }
+
+  .nav-arrows {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: rgba(255, 255, 255, 0.48);
+    font-size: 13px;
+  }
+
+  .search-pill {
+    flex: 0 1 480px;
+    height: 24px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 12px;
+  }
+
+  .search-pill-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .search-kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.42);
+    background: rgba(255, 255, 255, 0.06);
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-width: 180px;
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.55);
+  }
+
+  .ws-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(43, 172, 118, 0.14);
+    border: 1px solid rgba(43, 172, 118, 0.30);
+    color: #8ee6b6;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .ws-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--slack-online);
+  }
+
+  /* ── Slack Body (Rail + Sidebar + Main + Thread) ─────────────────────── */
+  .slack-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+    background: var(--slack-top);
+  }
+
+  /* Far-left Workspace Rail */
+  .ws-rail {
+    width: 54px;
+    flex-shrink: 0;
+    background: var(--slack-rail);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 0 12px;
+    gap: 12px;
+    border-right: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .ws-logo {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #2d3240, #1b1e26);
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 15px;
+    color: #fff;
+    letter-spacing: -0.03em;
+  }
+
+  .rail-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    color: rgba(255, 255, 255, 0.50);
+    font-size: 10px;
+  }
+  .rail-item.active {
+    color: #ffffff;
+  }
+  .rail-icon-box {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .rail-item.active .rail-icon-box {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .rail-spacer { flex: 1; }
+
+  .rail-me {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: #3d4859;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: #f0f4f8;
+  }
+  .rail-me-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--slack-online);
+    border: 2px solid var(--slack-rail);
+  }
+
+  /* Left Channel Sidebar */
+  .channel-sidebar {
+    width: 224px;
+    flex-shrink: 0;
+    background: var(--slack-sidebar);
+    border-right: 1px solid var(--slack-border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-ws-head {
+    height: 46px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .ws-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .compose-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  .sidebar-scroll {
+    flex: 1;
+    padding: 10px 8px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .sb-group-title {
+    padding: 2px 8px 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.48);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sb-row {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.64);
+    cursor: pointer;
+  }
+  .sb-row:hover {
+    background: var(--slack-sidebar-hover);
+  }
+  .sb-row.active {
+    background: var(--slack-sidebar-active);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  .sb-row.unread {
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .sb-row-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .sb-row-left span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sb-hash {
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    opacity: 0.72;
+  }
+
+  .sb-badge {
+    min-width: 18px;
+    height: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--slack-unread-badge);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sb-bot-avatar {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #111;
+    flex-shrink: 0;
+  }
+  .sb-bot-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--slack-online);
+    border: 1.5px solid var(--slack-sidebar);
+  }
+  .sb-bot-tag {
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.52);
+  }
+
+  /* ── Main Channel Workspace ──────────────────────────────────────────── */
+  .slack-workspace-wrap {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    background: var(--slack-canvas);
+    overflow: hidden;
+  }
+
+  .channel-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .channel-header {
+    height: 46px;
+    flex-shrink: 0;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--slack-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .ch-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .ch-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--slack-text-strong);
+    white-space: nowrap;
+  }
+
+  .ch-topic {
+    font-size: 12px;
+    color: var(--slack-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ch-members {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--slack-border);
+    background: rgba(255, 255, 255, 0.02);
+    font-size: 11.5px;
+    color: var(--slack-text-muted);
+    flex-shrink: 0;
+  }
+
+  .avatar-stack {
+    display: flex;
+    align-items: center;
+  }
+  .mini-av {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--slack-canvas);
+    margin-left: -4px;
+  }
+  .mini-av:first-child { margin-left: 0; }
+
+  .message-stream {
+    flex: 1;
+    min-height: 0;
+    padding: 14px 18px 12px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .message-stream::-webkit-scrollbar,
+  .thread-stream::-webkit-scrollbar {
+    width: 5px;
+  }
+  .message-stream::-webkit-scrollbar-thumb,
+  .thread-stream::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 3px;
+  }
+
+  .date-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 2px 0;
+  }
+  .date-divider::before,
+  .date-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .date-pill {
+    padding: 3px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: var(--slack-canvas);
+    color: var(--slack-text);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  /* ── Authentic Slack Message Block ───────────────────────────────────── */
+  .msg {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 5px 8px;
+    border-radius: 8px;
+  }
+  .msg.highlight {
+    background: rgba(255, 255, 255, 0.025);
+  }
+
+  .av {
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-top: 1px;
+  }
+  .av-sm {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    font-size: 11px;
+  }
+
+  .av-bubble { background: linear-gradient(135deg, #60a5fa, #3b82f6); color: #0b1120; }
+  .av-webby  { background: linear-gradient(135deg, #f5d599, #d99b3e); color: #1a1204; }
+  .av-copy   { background: linear-gradient(135deg, #9ee29b, #3fb950); color: #091d0e; }
+  .av-tootoo { background: linear-gradient(135deg, #e79678, #d97757); color: #1c0c06; }
+  .av-jane   { background: #5a4268; color: #f3e8ff; }
+  .av-eric   { background: #2c5266; color: #e0f2fe; }
+  .av-jase   { background: #3f4b3b; color: #ecfccb; }
+
+  .msg-body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 3px;
+    flex-wrap: wrap;
+  }
+
+  .msg-author {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--slack-text-strong);
+  }
+
+  .app-badge {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #c8cacd;
+    text-transform: uppercase;
+  }
+
+  .role-badge {
+    font-size: 10.5px;
+    color: var(--slack-text-dim);
+  }
+
+  .msg-time {
+    font-size: 11px;
+    color: var(--slack-text-dim);
+  }
+
+  .msg-text {
+    font-size: 13px;
+    line-height: 1.54;
+    color: var(--slack-text);
+    word-break: break-word;
+  }
+
+  .mention {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--slack-mention-bg);
+    color: var(--slack-mention-text);
+    font-weight: 500;
+  }
+
+  .inline-code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #f3b37a;
+  }
+
+  .slack-link {
+    color: var(--slack-link);
+    text-decoration: none;
+    font-weight: 500;
+  }
+
+  /* Slack Block Kit Attachment Card */
+  .bk-card {
+    margin-top: 7px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-left: 3.5px solid var(--mint-dot);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bk-card.amber { border-left-color: var(--amber); }
+  .bk-card.blue  { border-left-color: #60a5fa; }
+  .bk-card.coral { border-left-color: var(--coral); }
+
+  .bk-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--slack-text-strong);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .bk-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(158, 226, 155, 0.12);
+    border: 1px solid rgba(158, 226, 155, 0.28);
+    color: var(--mint);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .bk-pill.amber {
+    background: rgba(245, 213, 153, 0.12);
+    border-color: rgba(245, 213, 153, 0.30);
+    color: var(--amber);
+  }
+  .bk-pill.blue {
+    background: rgba(96, 165, 250, 0.14);
+    border-color: rgba(96, 165, 250, 0.30);
+    color: #93c5fd;
+  }
+
+  .bk-sub {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--slack-text);
+  }
+
+  .bk-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--slack-text-dim);
+  }
+
+  .bk-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12.2px;
+    line-height: 1.48;
+  }
+  .bk-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  .bk-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Diff Inline Box */
+  .diff-box {
+    padding: 7px 10px;
+    border-radius: 5px;
+    background: #14171a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .diff-del {
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+    text-decoration: line-through;
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+  .diff-add {
+    background: rgba(34, 197, 94, 0.18);
+    color: #a7f3d0;
+    font-weight: 600;
+    padding: 0 3px;
+    border-radius: 3px;
+  }
+
+  /* Reactions Row */
+  .reactions-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 7px;
+  }
+
+  .react-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    font-size: 11.5px;
+    color: var(--slack-text);
+  }
+  .react-pill.active {
+    background: rgba(29, 155, 209, 0.16);
+    border-color: rgba(29, 155, 209, 0.42);
+    color: #9dd9f3;
+  }
+  .react-pill.done {
+    background: rgba(43, 172, 118, 0.16);
+    border-color: rgba(43, 172, 118, 0.42);
+    color: #9ee29b;
+  }
+
+  .react-hint {
+    font-size: 11px;
+    color: var(--slack-text-dim);
+    margin-left: 2px;
+  }
+
+  /* Thread Bar under parent message */
+  .thread-link-bar {
+    margin-top: 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 11.5px;
+  }
+  .thread-link-count {
+    color: var(--slack-link);
+    font-weight: 600;
+  }
+  .thread-link-time {
+    color: var(--slack-text-dim);
+  }
+
+  /* Bug Screenshot & Before/After Visual Mockups */
+  .shot-card {
+    margin-top: 8px;
+    border-radius: 7px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: #121417;
+    max-width: 390px;
+  }
+  .shot-bar {
+    height: 22px;
+    padding: 0 8px;
+    background: #1b1e23;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--slack-text-dim);
+  }
+  .shot-stage {
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+  }
+  .mock-team-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .mock-card {
+    position: relative;
+    border-radius: 6px;
+    background: #1c2026;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    overflow: visible;
+  }
+  .mock-card.broken {
+    border-color: rgba(248, 113, 113, 0.55);
+    box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.18);
+  }
+  .mock-card.fixed {
+    border-color: rgba(43, 172, 118, 0.50);
+  }
+  .mock-photo {
+    width: 46px;
+    height: 46px;
+    border-radius: 7px;
+    background: linear-gradient(145deg, #3c4654, #262c36);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e5e7eb;
+  }
+  .mock-photo.shifted {
+    transform: translateX(22px);
+    outline: 1.5px dashed #f87171;
+    outline-offset: 2px;
+  }
+  .mock-name {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #e5e7eb;
+  }
+  .mock-role {
+    font-size: 9.5px;
+    color: #8b919c;
+  }
+  .bug-callout {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(248, 113, 113, 0.20);
+    color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.40);
+  }
+
+  .ba-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .ba-box {
+    border-radius: 6px;
+    background: #121519;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+  .ba-label {
+    align-self: flex-start;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 3px;
+  }
+  .ba-label.before { background: rgba(248, 113, 113, 0.16); color: #fca5a5; }
+  .ba-label.after  { background: rgba(43, 172, 118, 0.18); color: #9ee29b; }
+
+  /* Slack Native Interactive Choice Buttons (`orca bot reply --choice`) */
+  .slack-btn-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 6px;
+  }
+
+  .slack-choice-btn {
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--slack-text-strong);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .slack-choice-btn.primary {
+    background: var(--slack-green);
+    border-color: var(--slack-green);
+    color: #ffffff;
+  }
+  .slack-choice-btn.primary:hover {
+    background: var(--slack-green-hover);
+  }
+  .slack-choice-btn.locked {
+    background: rgba(43, 172, 118, 0.16);
+    border-color: rgba(43, 172, 118, 0.42);
+    color: #9ee29b;
+    cursor: default;
+  }
+
+  /* Channel Composer */
+  .channel-composer {
+    margin: 0 16px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--slack-elevated);
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--slack-text-dim);
+    font-size: 12.5px;
+    flex-shrink: 0;
+  }
+
+  .composer-send {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.42);
+  }
+  .composer-send.ready {
+    background: var(--slack-green);
+    color: #ffffff;
+  }
+
+  /* ── Right Slack Thread Drawer ───────────────────────────────────────── */
+  .thread-pane {
+    width: 430px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--slack-border);
+    background: #1a1d21;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .thread-pane.hidden {
+    display: none;
+  }
+
+  .thread-header {
+    height: 46px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--slack-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .thread-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .thread-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--slack-text-strong);
+  }
+  .thread-sub {
+    font-size: 12px;
+    color: var(--slack-text-dim);
+  }
+  .thread-close {
+    color: var(--slack-text-muted);
+    font-size: 15px;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 5px;
+  }
+
+  .thread-stream {
+    flex: 1;
+    min-height: 0;
+    padding: 10px 13px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .thread-parent-ref {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 12px;
+    color: var(--slack-text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .thread-sep {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--slack-text-dim);
+  }
+  .thread-sep::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.07);
+  }
+
+  .thread-composer {
+    margin: 0 12px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: var(--slack-elevated);
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 38px;
+    flex-shrink: 0;
+  }
+  .thread-composer-text {
+    font-size: 12.2px;
+    color: var(--slack-text-dim);
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .thread-composer-text.typing {
+    color: var(--slack-text-strong);
+  }
+  .caret {
+    display: inline-block;
+    width: 1.5px;
+    height: 13px;
+    background: #59b9e6;
+    vertical-align: -2px;
+    margin-left: 1px;
+  }
+
+  .working-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 4px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: rgba(245, 213, 153, 0.08);
+    border: 1px solid rgba(245, 213, 153, 0.22);
+    font-size: 11.5px;
+    color: var(--amber);
+  }
+
+  .spin-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.8px solid rgba(245, 213, 153, 0.28);
+    border-top-color: var(--amber);
+    animation: spin 0.9s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ── Bottom Orca Live-Link Status Bar ────────────────────────────────── */
+  .orca-link-bar {
+    height: 34px;
+    flex-shrink: 0;
+    background: var(--orca-bar);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 11.5px;
+  }
+
+  .orca-link-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .orca-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #f3f4f6;
+    font-weight: 600;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .orca-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mint-dot);
+    flex-shrink: 0;
+  }
+  .orca-dot.working {
+    background: var(--amber-dot);
+    box-shadow: 0 0 8px rgba(234, 179, 8, 0.65);
+  }
+
+  .orca-step-text {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #c7cbd2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .orca-step-text strong {
+    color: var(--amber);
+    font-weight: 600;
+  }
+  .orca-step-text .ok {
+    color: var(--mint);
+    font-weight: 600;
+  }
+
+  .orca-link-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #8f949e;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .orca-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* ── Virtual Glowing Cursor & Click Ripple ───────────────────────────── */
+  .v-cursor {
+    position: fixed;
+    left: -40px;
+    top: -40px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.55) 45%, rgba(255, 255, 255, 0) 75%);
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.72);
+    pointer-events: none;
+    z-index: 90;
+    transform: translate(-50%, -50%);
+    transition: left 560ms cubic-bezier(0.22, 1, 0.36, 1), top 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+    opacity: 0;
+  }
+  .v-cursor.visible { opacity: 1; }
+
+  .v-ripple {
+    position: fixed;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+    z-index: 89;
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0;
+  }
+  .v-ripple.pop {
+    animation: ripplePop 480ms ease-out forwards;
+  }
+  @keyframes ripplePop {
+    0%   { transform: translate(-50%, -50%) scale(0.5); opacity: 0.95; }
+    100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+  }
+
+  /* ── Speaker Control Bar (bottom corner, toggle with H) ──────────────── */
+  .speaker-bar {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(20, 22, 26, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(12px);
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .speaker-bar.hidden { display: none; }
+
+  .play-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .play-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mint-dot);
+  }
+  .play-dot.paused {
+    background: var(--amber-dot);
+  }
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <!-- Top 3-Tab Continuous Progress Bar (1:1 orca.dev) -->
+  <div class="top-tabs-wrap">
+    <div class="tablist" id="tablist" role="tablist">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="0">
+        <span>01 · Blog 上线与群里改词</span>
+        <span class="tab-chan-tag">#website-updates</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="1">
+        <span>02 · 照片异常查证与按钮审批</span>
+        <span class="tab-chan-tag">#website-qa</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="2">
+        <span>03 · 每周五自动周报汇总</span>
+        <span class="tab-chan-tag">#team-updates</span>
+      </button>
+      <div class="tab-progress-track">
+        <div class="tab-progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- macOS Slack Desktop Shell + Orca Live-Link Bar -->
+  <div class="window-stage">
+    <div class="ambient-glow"></div>
+    <div class="window-bezel">
+      <div class="slack-shell">
+        <!-- Slack Top Bar -->
+        <div class="slack-topbar">
+          <div class="topbar-left">
+            <div class="traffic-lights">
+              <span class="tl tl-red"></span>
+              <span class="tl tl-yellow"></span>
+              <span class="tl tl-green"></span>
+            </div>
+            <div class="nav-arrows">
+              <span>←</span>
+              <span style="opacity:0.4">→</span>
+              <span style="margin-left:4px">◷</span>
+            </div>
+          </div>
+          <div class="search-pill">
+            <div class="search-pill-left">
+              <span>⌕</span>
+              <span>Search Geniotek</span>
+            </div>
+            <span class="search-kbd">⌘G</span>
+          </div>
+          <div class="topbar-right">
+            <span class="ws-live-badge"><span class="ws-live-dot"></span>4 Orca Bots Online</span>
+          </div>
+        </div>
+
+        <!-- Slack Main Workspace Body -->
+        <div class="slack-body">
+          <!-- Workspace Rail -->
+          <div class="ws-rail">
+            <div class="ws-logo">G</div>
+            <div class="rail-item active">
+              <div class="rail-icon-box">⌂</div>
+              <span>Home</span>
+            </div>
+            <div class="rail-item">
+              <div class="rail-icon-box">✉</div>
+              <span>DMs</span>
+            </div>
+            <div class="rail-item">
+              <div class="rail-icon-box">🔔</div>
+              <span>Activity</span>
+            </div>
+            <div class="rail-spacer"></div>
+            <div class="rail-me" title="Jase Lee">
+              JL
+              <span class="rail-me-dot"></span>
+            </div>
+          </div>
+
+          <!-- Channel & Bots Sidebar -->
+          <div class="channel-sidebar">
+            <div class="sidebar-ws-head">
+              <div class="ws-name">Geniotek <span style="font-size:11px;opacity:0.6">▾</span></div>
+              <div class="compose-btn">✎</div>
+            </div>
+            <div class="sidebar-scroll" id="sidebarScroll"></div>
+          </div>
+
+          <!-- Center Channel + Optional Right Thread Drawer -->
+          <div class="slack-workspace-wrap">
+            <div class="channel-main">
+              <div class="channel-header" id="channelHeader"></div>
+              <div class="message-stream" id="messageStream"></div>
+              <div class="channel-composer" id="channelComposer">
+                <span id="mainComposerText">Message #website-updates</span>
+                <div class="composer-send">➤</div>
+              </div>
+            </div>
+
+            <div class="thread-pane" id="threadPane">
+              <div class="thread-header">
+                <div class="thread-title-group">
+                  <span class="thread-title">Thread</span>
+                  <span class="thread-sub" id="threadSub">#website-updates</span>
+                </div>
+                <div class="thread-close">✕</div>
+              </div>
+              <div class="thread-stream" id="threadStream"></div>
+              <div class="thread-composer">
+                <span class="thread-composer-text" id="threadComposerText">Reply in thread...</span>
+                <div class="composer-send" id="threadSendBtn">➤</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Orca Live-Link Status Bar -->
+        <div class="orca-link-bar">
+          <div class="orca-link-left">
+            <span class="orca-pill">
+              <span class="orca-dot" id="orcaDot"></span>
+              <span>Orca 后台联动</span>
+            </span>
+            <span class="orca-step-text" id="orcaStepText"></span>
+          </div>
+          <div class="orca-link-right">
+            <span class="orca-meta-item">🔒 Who can ask: <strong style="color:#d1d2d3;font-weight:600">Geniotek Team</strong></span>
+            <span class="orca-meta-item">🛡️ <strong style="color:#f5d599;font-weight:600">Ask for approval</strong></span>
+            <span class="orca-meta-item">● MacBook Pro · Online</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Virtual Cursor & Click Ripple -->
+<div class="v-cursor" id="vCursor"></div>
+<div class="v-ripple" id="vRipple"></div>
+
+<!-- Speaker Control Bar -->
+<div class="speaker-bar" id="speakerBar">
+  <span class="play-status"><span class="play-dot" id="playDot"></span><span id="playStateLabel">播放中</span></span>
+  <span><span class="kbd">Space</span> 暂停/继续</span>
+  <span><span class="kbd">1–3</span> 切场景</span>
+  <span><span class="kbd">R</span> 重播</span>
+  <span><span class="kbd">H</span> 隐藏提示</span>
+</div>
+
+<script>
+(() => {
+  const TAB_DURATION = 16000; // 16s per Slack scenario for comfortable live narration
+
+  const tablist = document.getElementById('tablist');
+  const tabBtns = Array.from(tablist.querySelectorAll('.tab-btn'));
+  const progressFill = document.getElementById('progressFill');
+  const sidebarScroll = document.getElementById('sidebarScroll');
+  const channelHeader = document.getElementById('channelHeader');
+  const messageStream = document.getElementById('messageStream');
+  const mainComposerText = document.getElementById('mainComposerText');
+  const threadPane = document.getElementById('threadPane');
+  const threadSub = document.getElementById('threadSub');
+  const threadStream = document.getElementById('threadStream');
+  const threadComposerText = document.getElementById('threadComposerText');
+  const threadSendBtn = document.getElementById('threadSendBtn');
+  const orcaDot = document.getElementById('orcaDot');
+  const orcaStepText = document.getElementById('orcaStepText');
+  const vCursor = document.getElementById('vCursor');
+  const vRipple = document.getElementById('vRipple');
+  const speakerBar = document.getElementById('speakerBar');
+  const playDot = document.getElementById('playDot');
+  const playStateLabel = document.getElementById('playStateLabel');
+
+  // Flicker-free DOM helper: skips mutation when HTML is unchanged
+  function setHtmlIfChanged(el, html, scrollBottom = false) {
+    if (!el) return;
+    if (el.__lastHtml === html) return;
+    el.__lastHtml = html;
+    el.innerHTML = html;
+    if (scrollBottom) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }
+
+  function moveCursorTo(selector, click = false) {
+    const target = document.querySelector(selector);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = rect.left + rect.width * 0.52;
+    const y = rect.top + rect.height * 0.52;
+    vCursor.classList.add('visible');
+    vCursor.style.left = `${x}px`;
+    vCursor.style.top = `${y}px`;
+    if (click) {
+      setTimeout(() => {
+        vRipple.style.left = `${x}px`;
+        vRipple.style.top = `${y}px`;
+        vRipple.classList.remove('pop');
+        void vRipple.offsetWidth;
+        vRipple.classList.add('pop');
+      }, 420);
+    }
+  }
+
+  function renderSidebar(activeChan, unreadMap = {}) {
+    const channels = [
+      { id: 'website-updates', name: 'website-updates', tab: 0 },
+      { id: 'website-qa',      name: 'website-qa',      tab: 1 },
+      { id: 'team-updates',    name: 'team-updates',    tab: 2 },
+      { id: 'general',         name: 'general',         tab: -1 },
+      { id: 'hardware-eng',    name: 'hardware-eng',    tab: -1 }
+    ];
+    const bots = [
+      { name: 'Webby',  initial: 'W', bg: 'linear-gradient(135deg,#f5d599,#d99b3e)', role: 'Codex' },
+      { name: 'Bubble', initial: 'B', bg: 'linear-gradient(135deg,#60a5fa,#3b82f6)', role: 'Cron' },
+      { name: 'Copy desk', initial: 'C', bg: 'linear-gradient(135deg,#9ee29b,#3fb950)', role: 'AGY' },
+      { name: 'TooToo', initial: 'T', bg: 'linear-gradient(135deg,#e79678,#d97757)', role: 'Claude' }
+    ];
+
+    const chanHtml = channels.map((c) => {
+      const isAct = c.id === activeChan;
+      const badge = unreadMap[c.id] || 0;
+      const cls = isAct ? 'sb-row active' : (badge ? 'sb-row unread' : 'sb-row');
+      const dataAttr = c.tab >= 0 ? `data-jump-tab="${c.tab}"` : '';
+      return `
+        <div class="${cls}" ${dataAttr} id="sb-${c.id}">
+          <div class="sb-row-left">
+            <span class="sb-hash">#</span>
+            <span>${c.name}</span>
+          </div>
+          ${badge && !isAct ? `<span class="sb-badge">${badge}</span>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    const botHtml = bots.map((b) => `
+      <div class="sb-row">
+        <div class="sb-row-left">
+          <span class="sb-bot-avatar" style="background:${b.bg}">
+            ${b.initial}<span class="sb-bot-dot"></span>
+          </span>
+          <span>${b.name}</span>
+        </div>
+        <span class="sb-bot-tag">APP</span>
+      </div>
+    `).join('');
+
+    setHtmlIfChanged(sidebarScroll, `
+      <div>
+        <div class="sb-row"><div class="sb-row-left"><span>💬</span><span>Threads</span></div></div>
+        <div class="sb-row"><div class="sb-row-left"><span>📝</span><span>Drafts &amp; sent</span></div></div>
+      </div>
+      <div>
+        <div class="sb-group-title"><span>▾ Channels</span><span>+</span></div>
+        ${chanHtml}
+      </div>
+      <div>
+        <div class="sb-group-title"><span>▾ Orca Bots (Apps)</span><span>4</span></div>
+        ${botHtml}
+      </div>
+    `);
+  }
+
+  function setOrcaFooter(working, html) {
+    orcaDot.classList.toggle('working', working);
+    setHtmlIfChanged(orcaStepText, html);
+  }
+
+  // ── Scene 1: #website-updates (Blog 上线 → Jane Chang 群里改词 → Webby 执行汇报) ──
+  function renderScene1(p) {
+    const janePosted   = p >= 0.24;
+    const webbyAck     = p >= 0.34;
+    const webbyWorking = p >= 0.44 && p < 0.72;
+    const webbyDone    = p >= 0.72;
+
+    renderSidebar('website-updates', { 'website-qa': 1, 'team-updates': 1 });
+    threadPane.classList.remove('hidden');
+    threadSub.textContent = '#website-updates';
+    mainComposerText.textContent = 'Message #website-updates';
+
+    setHtmlIfChanged(channelHeader, `
+      <div class="ch-title-wrap">
+        <span class="ch-title"># website-updates</span>
+        <span class="ch-topic">geniotekdev.com 官网发布播报与内容微调 · Bubble &amp; Webby 已接入</span>
+      </div>
+      <div class="ch-members">
+        <div class="avatar-stack">
+          <span class="mini-av av-jase">JL</span>
+          <span class="mini-av av-jane">JC</span>
+          <span class="mini-av av-webby">W</span>
+          <span class="mini-av av-bubble">B</span>
+        </div>
+        <span>11</span>
+      </div>
+    `);
+
+    const replyCount = webbyDone ? 3 : (webbyAck ? 2 : (janePosted ? 1 : 0));
+
+    setHtmlIfChanged(messageStream, `
+      <div class="date-divider"><span class="date-pill">Today · Dec 6</span></div>
+      <div class="msg highlight" id="s1ParentMsg">
+        <div class="av av-bubble">B</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Bubble</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">14:02</span>
+          </div>
+          <div class="msg-text">检测到官网新发布，<span class="inline-code">geniotekdev.com</span> 的 Blog 更新已上线：</div>
+          <div class="bk-card">
+            <div class="bk-title">
+              <span>How Hardware Startups Avoid Costly Delays from Prototype to Mass Production</span>
+              <span class="bk-pill">LIVE · HTTP 200</span>
+            </div>
+            <div class="bk-sub">
+              线上地址：<span class="slack-link">geniotekdev.com/blog/from-prototype-to-mass-production ↗</span><br/>
+              SEO Title：<span style="color:#b4b9c4">Avoid Costly Delays from Prototype to Mass Production | Geniotek</span>
+            </div>
+            <div class="bk-meta">
+              <span>🤖 Detected by Bubble · Hourly Release Monitor</span>
+              <span>•</span>
+              <span>已自动写入 <span class="inline-code">geniotek-website-changelog</span></span>
+            </div>
+          </div>
+          ${replyCount > 0 ? `
+          <div class="thread-link-bar">
+            <div class="avatar-stack">
+              <span class="mini-av av-jane">JC</span>
+              ${webbyAck ? `<span class="mini-av av-webby">W</span>` : ''}
+            </div>
+            <span class="thread-link-count">${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}</span>
+            <span class="thread-link-time">${webbyDone ? 'Last reply 14:05 · 已完成发布' : 'View thread'}</span>
+          </div>` : ''}
+        </div>
+      </div>
+    `);
+
+    setHtmlIfChanged(threadStream, `
+      <div class="thread-parent-ref">
+        <span><strong>Bubble</strong> · 新 Blog 已上线（Avoid Costly Delays...）</span>
+        <span style="font-size:10.5px;color:#7c7e82">14:02</span>
+      </div>
+      <div class="thread-sep">${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}</div>
+
+      ${janePosted ? `
+      <div class="msg" id="s1JaneMsg">
+        <div class="av av-sm av-jane">JC</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Jane Chang</span>
+            <span class="role-badge">Creative Expert</span>
+            <span class="msg-time">14:03</span>
+          </div>
+          <div class="msg-text">
+            <span class="mention">@Webby</span> 标题里的 <span class="inline-code">"Costly"</span> 有点像营销套话，换成 <span class="inline-code">"Tooling"</span>，顺便把 SEO title 也一起改一下。
+          </div>
+          ${webbyAck ? `
+          <div class="reactions-row">
+            <span class="react-pill active">👀 1</span>
+            ${webbyDone ? `<span class="react-pill done">✅ 1</span>` : ''}
+            <span class="react-hint">${webbyDone ? 'Webby 已完成并发布' : 'Orca 自动标记已接单'}</span>
+          </div>` : ''}
+        </div>
+      </div>` : `
+      <div style="padding:18px 8px;font-size:12px;color:#7c7e82;">
+        Jane Chang 正在查看新上线 Blog 标题并在 Thread 中回复...
+      </div>`}
+
+      ${webbyAck ? `
+      <div class="msg">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Webby</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">14:03</span>
+          </div>
+          <div class="msg-text">收到，正在通过 Framer MCP 定位该篇 Blog 并同步更新正文标题与 SEO Meta。</div>
+          ${webbyWorking ? `
+          <div class="working-inline">
+            <span class="spin-dot"></span>
+            <span>正在修改 H1 / &lt;title&gt; / og:title 并触发线上发布...</span>
+          </div>` : ''}
+        </div>
+      </div>` : ''}
+
+      ${webbyDone ? `
+      <div class="msg" id="s1DoneCard">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Webby</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">14:05</span>
+          </div>
+          <div class="msg-text">已修改完成并发布到线上，复检 HTML 已生效：</div>
+          <div class="bk-card">
+            <div class="bk-title">
+              <span>Blog 标题与 SEO 更新完成</span>
+              <span class="bk-pill">PUBLISHED</span>
+            </div>
+            <div class="diff-box">
+              ...Avoid <span class="diff-del">Costly</span> <span class="diff-add">Tooling</span> Delays from Prototype to Mass Production
+            </div>
+            <div class="bk-sub" style="font-size:11.5px;color:#b4b9c4">
+              ✓ 正文 H1 标题 · ✓ &lt;title&gt; · ✓ og:title 已全部同步
+            </div>
+            <div class="bk-meta">
+              <span class="slack-link">查看线上文章 ↗</span>
+              <span>•</span>
+              <span class="slack-link">Open this thread in Orca ↗</span>
+            </div>
+          </div>
+        </div>
+      </div>` : ''}
+    `, true);
+
+    if (!janePosted) {
+      setOrcaFooter(false, `Bubble (Cron) <span class="ok">✓ orca slack post #website-updates</span> · 等待团队反馈`);
+    } else if (!webbyDone) {
+      setOrcaFooter(true, `<strong>Webby (Codex)</strong> 已唤醒 · Framer MCP 修改 CMS 标题 &amp; SEO Meta → Publish → 复检线上 HTML`);
+    } else {
+      setOrcaFooter(false, `Webby (Codex) <span class="ok">✓ orca bot reply 已回传 Diff 与链接</span> · 自动贴 ✅ 结案`);
+    }
+  }
+
+  // ── Scene 2: #website-qa (Eric Ho 报照片异常 → Webby 查证提方案 → Jase Lee 点击按钮审批 → 修复汇报) ──
+  function renderScene2(p, state) {
+    const webbyAck     = p >= 0.14;
+    const diagnosisOut = p >= 0.28;
+    const approved     = state.manualApproved || p >= 0.56;
+    const fixedDone    = p >= 0.78 || (state.manualApproved && p >= 0.70);
+
+    renderSidebar('website-qa', { 'team-updates': 1 });
+    threadPane.classList.remove('hidden');
+    threadSub.textContent = '#website-qa';
+    mainComposerText.textContent = 'Message #website-qa';
+    threadComposerText.textContent = 'Reply in thread...';
+    threadComposerText.classList.remove('typing');
+    threadSendBtn.classList.remove('ready');
+
+    setHtmlIfChanged(channelHeader, `
+      <div class="ch-title-wrap">
+        <span class="ch-title"># website-qa</span>
+        <span class="ch-topic">官网跨端体验排查与缺陷修复 · Ask for approval 审批模式已开启</span>
+      </div>
+      <div class="ch-members">
+        <div class="avatar-stack">
+          <span class="mini-av av-jase">JL</span>
+          <span class="mini-av av-eric">EH</span>
+          <span class="mini-av av-webby">W</span>
+        </div>
+        <span>8</span>
+      </div>
+    `);
+
+    const replyCount = fixedDone ? 3 : (approved ? 2 : (diagnosisOut ? 1 : 0));
+
+    setHtmlIfChanged(messageStream, `
+      <div class="date-divider"><span class="date-pill">Today · Dec 6</span></div>
+      <div class="msg highlight" id="s2ParentMsg">
+        <div class="av av-eric">EH</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Eric Ho</span>
+            <span class="role-badge">Product Experience Manager</span>
+            <span class="msg-time">15:08</span>
+          </div>
+          <div class="msg-text">
+            <span class="mention">@Webby</span> 官网 About 页 <span class="inline-code">Meet the Team</span> 里 <strong>Jason Hsiung</strong> 的照片在平板端位置偏右了，鼠标划过去还会跑出卡片边界，帮忙查下。
+          </div>
+
+          <!-- Attached Bug Screenshot Preview -->
+          <div class="shot-card">
+            <div class="shot-bar">
+              <span>geniotekdev.com/about · 768px tablet</span>
+              <span style="color:#fca5a5">tablet-issue.png</span>
+            </div>
+            <div class="shot-stage">
+              <div class="mock-team-grid">
+                <div class="mock-card">
+                  <div class="mock-photo">JC</div>
+                  <div class="mock-name">Jane Chang</div>
+                  <div class="mock-role">Creative Expert</div>
+                </div>
+                <div class="mock-card broken">
+                  <span class="bug-callout">+30px 越界</span>
+                  <div class="mock-photo shifted">JH</div>
+                  <div class="mock-name">Jason Hsiung</div>
+                  <div class="mock-role">Creative Expert</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          ${webbyAck ? `
+          <div class="reactions-row">
+            <span class="react-pill active">👀 1</span>
+            ${fixedDone ? `<span class="react-pill done">✅ 1</span>` : ''}
+            <span class="react-hint">${fixedDone ? '已修复并通过双视口复检' : 'Webby 已接单，正在平板视口复现'}</span>
+          </div>` : ''}
+
+          ${replyCount > 0 ? `
+          <div class="thread-link-bar">
+            <div class="avatar-stack">
+              <span class="mini-av av-webby">W</span>
+              ${approved ? `<span class="mini-av av-jase">JL</span>` : ''}
+            </div>
+            <span class="thread-link-count">${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}</span>
+            <span class="thread-link-time">${fixedDone ? 'Last reply 15:12 · 修复上线' : '等待审批'}</span>
+          </div>` : ''}
+        </div>
+      </div>
+    `);
+
+    setHtmlIfChanged(threadStream, `
+      <div class="thread-parent-ref">
+        <span><strong>Eric Ho</strong> · About 页 Jason Hsiung 照片平板错位</span>
+        <span style="font-size:10.5px;color:#7c7e82">15:08</span>
+      </div>
+      <div class="thread-sep">${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}</div>
+
+      ${!diagnosisOut ? `
+      <div class="msg">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Webby</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">15:08</span>
+          </div>
+          <div class="working-inline">
+            <span class="spin-dot"></span>
+            <span>正在用内置浏览器打开 /about (768px) 检查计算样式...</span>
+          </div>
+        </div>
+      </div>` : `
+      <div class="msg">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Webby</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">15:09</span>
+          </div>
+          <div class="msg-text">已在 <span class="inline-code">768px</span> 平板视口复现并定位根因，请确认修复方案：</div>
+          <div class="bk-card amber">
+            <div class="bk-title">
+              <span>查证结论与修复方案</span>
+              <span class="bk-pill amber">${approved ? 'APPROVED' : 'NEEDS APPROVAL'}</span>
+            </div>
+            <ul class="bk-list">
+              <li><span class="bk-dot" style="background:#f87171"></span><span><strong>根因 1：</strong>平板断点容器误设 <span class="inline-code">align-self: flex-end</span> 导致照片右偏</span></li>
+              <li><span class="bk-dot" style="background:#f87171"></span><span><strong>根因 2：</strong>残留 <span class="inline-code">hover: translateX(30px)</span> 导致悬停越界</span></li>
+              <li><span class="bk-dot" style="background:#9ee29b"></span><span><strong>方案：</strong>平板端改为居中对齐并移除 30px 悬停位移（仅影响 <span class="inline-code">/about</span>）</span></li>
+            </ul>
+            <div class="slack-btn-row">
+              ${!approved ? `
+                <button class="slack-choice-btn primary" id="btnSlackApprove">批准并发布修复</button>
+                <button class="slack-choice-btn">先出预览链接</button>
+                <button class="slack-choice-btn">暂不修改</button>
+              ` : `
+                <button class="slack-choice-btn locked" id="btnSlackApprove">✓ 已批准并发布修复 · Jase Lee (15:10)</button>
+              `}
+            </div>
+          </div>
+        </div>
+      </div>`}
+
+      ${approved ? `
+      <div class="msg">
+        <div class="av av-sm av-jase">JL</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Jase Lee</span>
+            <span class="role-badge">Founder &amp; Lead Engineer</span>
+            <span class="msg-time">15:10</span>
+          </div>
+          <div class="msg-text">批准并发布修复 <span style="color:#7c7e82;font-size:11.5px">（点击了原生审批按钮）</span></div>
+        </div>
+      </div>` : ''}
+
+      ${approved && !fixedDone ? `
+      <div class="msg">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="working-inline">
+            <span class="spin-dot"></span>
+            <span>已获批，正在通过 Framer MCP 修正样式并做桌面/平板双视口复检...</span>
+          </div>
+        </div>
+      </div>` : ''}
+
+      ${fixedDone ? `
+      <div class="msg" id="s2DoneCard">
+        <div class="av av-sm av-webby">W</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Webby</span>
+            <span class="app-badge">APP</span>
+            <span class="msg-time">15:12</span>
+          </div>
+          <div class="msg-text">修复已正式上线，桌面端与 <span class="inline-code">768px</span> 平板端均复检通过：</div>
+          <div class="bk-card">
+            <div class="bk-title">
+              <span>About 页照片布局修复完成</span>
+              <span class="bk-pill">VERIFIED · 2 VIEWPORTS</span>
+            </div>
+            <div class="ba-grid">
+              <div class="ba-box">
+                <span class="ba-label before">BEFORE · 768px</span>
+                <div class="mock-card broken" style="width:100%;padding:6px;">
+                  <div class="mock-photo shifted" style="width:34px;height:34px;font-size:10px;transform:translateX(14px);">JH</div>
+                  <div class="mock-role">偏移 + hover 越界</div>
+                </div>
+              </div>
+              <div class="ba-box">
+                <span class="ba-label after">AFTER · 768px</span>
+                <div class="mock-card fixed" style="width:100%;padding:6px;">
+                  <div class="mock-photo" style="width:34px;height:34px;font-size:10px;">JH</div>
+                  <div class="mock-role" style="color:#9ee29b">居中对齐 · 悬停稳定</div>
+                </div>
+              </div>
+            </div>
+            <div class="bk-meta">
+              <span class="slack-link">geniotekdev.com/about ↗</span>
+              <span>•</span>
+              <span>Changelog #101 已记录</span>
+              <span>•</span>
+              <span class="slack-link">Open this thread in Orca ↗</span>
+            </div>
+          </div>
+        </div>
+      </div>` : ''}
+    `, true);
+
+    if (!diagnosisOut) {
+      setOrcaFooter(true, `<strong>Webby (Codex)</strong> 已唤醒 · Orca 内置浏览器打开 /about (768px) 复现并抓计算样式`);
+    } else if (!approved) {
+      setOrcaFooter(false, `<strong>Webby</strong> 挂起等待审批 · <span class="ok">orca bot reply --choice</span> 已推送原生交互按钮`);
+    } else if (!fixedDone) {
+      setOrcaFooter(true, `收到 <strong>Jase Lee</strong> 按钮批准 · Framer MCP 修复对齐与动效 → 发布 → 双视口截图验收`);
+    } else {
+      setOrcaFooter(false, `Webby (Codex) <span class="ok">✓ 已附 Before/After 验收图回传 Thread</span> · 自动贴 ✅ 结案`);
+    }
+  }
+
+  // ── Scene 3: #team-updates (周五 17:30 Bubble 自动聚合周报，待确认仅 @Jase Lee) ──
+  function renderScene3(p) {
+    const cardPublished = p >= 0.14;
+    const react1 = p >= 0.46;
+    const react2 = p >= 0.62;
+    const react3 = p >= 0.76;
+
+    renderSidebar('team-updates', {});
+    threadPane.classList.add('hidden');
+    mainComposerText.textContent = 'Message #team-updates';
+
+    setHtmlIfChanged(channelHeader, `
+      <div class="ch-title-wrap">
+        <span class="ch-title"># team-updates</span>
+        <span class="ch-topic">团队周报与进展同步 · Orca Automation 每周五 17:30 自动推送（支持日报/周报双频）</span>
+      </div>
+      <div class="ch-members">
+        <div class="avatar-stack">
+          <span class="mini-av av-jase">JL</span>
+          <span class="mini-av av-jane">JC</span>
+          <span class="mini-av av-eric">EH</span>
+          <span class="mini-av av-bubble">B</span>
+        </div>
+        <span>14</span>
+      </div>
+    `);
+
+    setHtmlIfChanged(messageStream, `
+      <div class="date-divider"><span class="date-pill">Friday · Dec 6</span></div>
+      ${!cardPublished ? `
+      <div style="padding:28px 14px;display:flex;align-items:center;gap:10px;color:#9a9b9e;font-size:13px;">
+        <span class="spin-dot"></span>
+        <span>17:30 Scheduled Automation 触发：Bubble 正在聚合 Webby / Copy desk / TooToo 与 GitHub Changelog 本周产出...</span>
+      </div>` : `
+      <div class="msg highlight" id="s3WeeklyCard">
+        <div class="av av-bubble">B</div>
+        <div class="msg-body">
+          <div class="msg-meta">
+            <span class="msg-author">Bubble</span>
+            <span class="app-badge">APP</span>
+            <span class="role-badge">Scheduled Automation · 每周五 17:30</span>
+            <span class="msg-time">17:30</span>
+          </div>
+          <div class="msg-text">
+            本周团队进展自动周报已生成（聚合自 <strong>Webby · Copy desk · TooToo · GitHub</strong>，零人工填表）：
+          </div>
+
+          <!-- Section 1: Delivered -->
+          <div class="bk-card" style="margin-top:8px;">
+            <div class="bk-title">
+              <span>📊 Geniotek 团队周报｜12/01 – 12/06 · 本周已交付</span>
+              <span class="bk-pill">支持日报 / 周报双频</span>
+            </div>
+            <ul class="bk-list">
+              <li>
+                <span class="bk-dot" style="background:#f5d599"></span>
+                <span><strong>官网工程（Webby）：</strong>上线硬件量产 Blog 并响应群内反馈完成标题与 SEO 修正（<span class="inline-code">Costly → Tooling</span>）；修复 <span class="inline-code">/about</span> 页 Jason Hsiung 照片平板错位与悬停越界；修复手机端 Navbar About 链接。</span>
+              </li>
+              <li>
+                <span class="bk-dot" style="background:#9ee29b"></span>
+                <span><strong>商业文案（Copy desk）：</strong>完成官网 5 页英文文案口径核对，对齐 fractional CTO 定位并统一 2 处硬件工程术语。</span>
+              </li>
+              <li>
+                <span class="bk-dot" style="background:#e79678"></span>
+                <span><strong>数字工具（TooToo）：</strong>完成 Tymeslot 预约表单替换 Calendly 方案验证与移动端视口适配。</span>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Section 2: Next Week Decisions (STRICTLY @Jase Lee ONLY) -->
+          <div class="bk-card amber" id="s3DecisionCard">
+            <div class="bk-title">
+              <span>📌 下周待确认（Needs Decision）</span>
+              <span class="bk-pill amber">1 ITEM</span>
+            </div>
+            <ul class="bk-list">
+              <li>
+                <span class="bk-dot" style="background:#f5d599"></span>
+                <span><span class="mention">@Jase Lee</span> 请确认下周 2 篇硬件量产案例 Blog 排期，以及 About 页 87 秒介绍视频的替换上线时间。</span>
+              </li>
+            </ul>
+            <div class="bk-meta">
+              <span>🤖 由 Orca Automation 定时聚合生成</span>
+              <span>•</span>
+              <span class="slack-link">geniotek-website-changelog (103 runs) ↗</span>
+              <span>•</span>
+              <span class="slack-link">Open summary in Orca ↗</span>
+            </div>
+          </div>
+
+          ${react1 ? `
+          <div class="reactions-row" id="s3Reactions">
+            <span class="react-pill active">👀 4</span>
+            ${react2 ? `<span class="react-pill done">✅ 3</span>` : ''}
+            ${react3 ? `<span class="react-pill">🔥 2</span>` : ''}
+            <span class="react-hint">${react3 ? 'Jase Lee、Cody Lau、Eric Ho、Jane Chang 已阅反馈' : '团队成员正在查看周报...'}</span>
+          </div>` : ''}
+        </div>
+      </div>`}
+    `);
+
+    if (!cardPublished) {
+      setOrcaFooter(true, `<strong>Automation (Fri 17:30)</strong> 触发 · 读取 Webby / Copy desk / TooToo 进展与 GitHub Changelog`);
+    } else if (!react3) {
+      setOrcaFooter(false, `Bubble <span class="ok">✓ orca slack post #team-updates</span> · 已自动发布周报并提醒 @Jase Lee`);
+    } else {
+      setOrcaFooter(false, `Orca Automation <span class="ok">✓ 本周零人工填表完成同步</span> · 同样支持工作日 09:00 日报模式`);
+    }
+  }
+
+  const RENDERERS = [renderScene1, renderScene2, renderScene3];
+
+  const state = {
+    tab: 0,
+    elapsed: 0,
+    paused: false,
+    lastFrame: performance.now(),
+    lastRenderKey: '',
+    lastCue: '',
+    manualApproved: false
+  };
+
+  function getDiscreteRenderKey(tab, p, st) {
+    if (tab === 0) {
+      return `0:${p >= 0.24 ? 1 : 0}${p >= 0.34 ? 1 : 0}${p >= 0.44 ? 1 : 0}${p >= 0.72 ? 1 : 0}`;
+    }
+    if (tab === 1) {
+      const app = st.manualApproved || p >= 0.56 ? 1 : 0;
+      const done = (p >= 0.78 || (st.manualApproved && p >= 0.70)) ? 1 : 0;
+      return `1:${p >= 0.14 ? 1 : 0}${p >= 0.28 ? 1 : 0}${app}${done}`;
+    }
+    return `2:${p >= 0.14 ? 1 : 0}${p >= 0.46 ? 1 : 0}${p >= 0.62 ? 1 : 0}${p >= 0.76 ? 1 : 0}`;
+  }
+
+  function updateContinuousEffects(tab, p, st) {
+    if (tab === 0) {
+      const msg = '@Webby 标题里的 "Costly" 换成 "Tooling"，SEO title 也一起改下';
+      if (p >= 0.06 && p < 0.24) {
+        const frac = (p - 0.06) / 0.18;
+        const n = Math.max(1, Math.floor(frac * msg.length));
+        threadComposerText.innerHTML = `${msg.slice(0, n)}<span class="caret"></span>`;
+        threadComposerText.classList.add('typing');
+        threadSendBtn.classList.add('ready');
+      } else {
+        threadComposerText.textContent = 'Reply in thread...';
+        threadComposerText.classList.remove('typing');
+        threadSendBtn.classList.remove('ready');
+      }
+
+      if (p >= 0.20 && p < 0.28 && st.lastCue !== 's1-send') {
+        st.lastCue = 's1-send';
+        moveCursorTo('#threadSendBtn', true);
+      } else if (p >= 0.76 && st.lastCue !== 's1-done') {
+        st.lastCue = 's1-done';
+        moveCursorTo('#s1DoneCard', false);
+      }
+    } else if (tab === 1) {
+      if (p >= 0.45 && p < 0.58 && !st.manualApproved && st.lastCue !== 's2-approve') {
+        st.lastCue = 's2-approve';
+        moveCursorTo('#btnSlackApprove', true);
+      } else if (p >= 0.80 && st.lastCue !== 's2-done') {
+        st.lastCue = 's2-done';
+        moveCursorTo('#s2DoneCard', false);
+      }
+    } else if (tab === 2) {
+      if (p >= 0.42 && p < 0.60 && st.lastCue !== 's3-decision') {
+        st.lastCue = 's3-decision';
+        moveCursorTo('#s3DecisionCard', false);
+      } else if (p >= 0.72 && st.lastCue !== 's3-react') {
+        st.lastCue = 's3-react';
+        moveCursorTo('#s3Reactions', true);
+      }
+    }
+  }
+
+  function updateProgressBar() {
+    const barRect = tablist.getBoundingClientRect();
+    const activeBtn = tabBtns[state.tab];
+    if (!barRect.width || !activeBtn) return;
+    const btnRect = activeBtn.getBoundingClientRect();
+    const relLeft = btnRect.left - barRect.left;
+    const frac = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const scaleX = (relLeft + btnRect.width * frac) / barRect.width;
+    progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, scaleX))})`;
+  }
+
+  function renderCurrent(force = false) {
+    const p = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const key = getDiscreteRenderKey(state.tab, p, state);
+    if (force || key !== state.lastRenderKey) {
+      state.lastRenderKey = key;
+      RENDERERS[state.tab](p, state);
+    }
+    updateContinuousEffects(state.tab, p, state);
+    updateProgressBar();
+  }
+
+  function goToTab(index, seekFrac = 0) {
+    state.tab = ((index % 3) + 3) % 3;
+    state.elapsed = Math.max(0, Math.min(1, seekFrac)) * TAB_DURATION;
+    state.lastRenderKey = '';
+    state.lastCue = '';
+    state.manualApproved = false;
+    tabBtns.forEach((b, i) => b.setAttribute('aria-selected', i === state.tab ? 'true' : 'false'));
+    renderCurrent(true);
+  }
+
+  function setPaused(val) {
+    state.paused = val;
+    playDot.classList.toggle('paused', val);
+    playStateLabel.textContent = val ? '已暂停' : '播放中';
+  }
+
+  function tick(now) {
+    const dt = Math.max(0, Math.min(50, now - state.lastFrame));
+    state.lastFrame = now;
+    if (!state.paused) {
+      state.elapsed += dt;
+      if (state.elapsed >= TAB_DURATION) {
+        goToTab(state.tab + 1, 0);
+      } else {
+        renderCurrent(false);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Event bindings
+  tabBtns.forEach((btn, idx) => btn.addEventListener('click', () => goToTab(idx, 0)));
+
+  sidebarScroll.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-jump-tab]');
+    if (row) goToTab(parseInt(row.dataset.jumpTab, 10), 0);
+  });
+
+  threadStream.addEventListener('click', (e) => {
+    if (e.target.closest('#btnSlackApprove') && state.tab === 1 && !state.manualApproved) {
+      state.manualApproved = true;
+      renderCurrent(true);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setPaused(!state.paused);
+    } else if (e.key >= '1' && e.key <= '3') {
+      goToTab(parseInt(e.key, 10) - 1, 0);
+    } else if (e.key === 'ArrowRight') {
+      goToTab(state.tab + 1, 0);
+    } else if (e.key === 'ArrowLeft') {
+      goToTab(state.tab - 1, 0);
+    } else if (e.key === 'r' || e.key === 'R') {
+      goToTab(state.tab, 0);
+      setPaused(false);
+    } else if (e.key === 'h' || e.key === 'H') {
+      speakerBar.classList.toggle('hidden');
+    }
+  });
+
+  window.addEventListener('resize', updateProgressBar);
+  window.__slackDemo = { goToTab, setPaused, moveCursorTo };
+
+  const params = new URLSearchParams(window.location.search);
+  const initTab = params.has('tab') ? parseInt(params.get('tab'), 10) : 0;
+  const initSeek = params.has('seek') ? parseFloat(params.get('seek')) : 0;
+  const initPaused = params.get('paused') === '1';
+  const initHideBar = params.get('hidebar') === '1';
+  if (initHideBar) {
+    speakerBar.classList.add('hidden');
+    document.body.classList.add('embed-mode');
+  }
+
+  goToTab(isNaN(initTab) ? 0 : initTab, isNaN(initSeek) ? 0 : initSeek);
+  if (initPaused) setPaused(true);
+
+  if (initSeek > 0) {
+    setTimeout(() => {
+      const targets = ['#s1DoneCard', '#btnSlackApprove', '#s3DecisionCard'];
+      moveCursorTo(targets[state.tab] || '#s1DoneCard', false);
+    }, 300);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

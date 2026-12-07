@@ -1,0 +1,1589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orca Automation × GitHub — 官网发布自动归档 Changelog 1:1 演示台</title>
+<style>
+  :root {
+    --bg-stage: #0a0a0a;
+    --bg-bezel: rgba(3, 3, 3, 0.90);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.13);
+
+    /* Orca Left Pane (1:1 orca.dev neutral charcoal) */
+    --orca-top: #171717;
+    --orca-pane: #141414;
+    --orca-card: #1d1d20;
+    --orca-border: rgba(255, 255, 255, 0.08);
+    --orca-text: #e6e7ea;
+    --orca-muted: #9ca0a8;
+    --orca-dim: #737780;
+
+    /* GitHub Dark Default (1:1 github.com dark mode) */
+    --gh-header: #010409;
+    --gh-canvas: #0d1117;
+    --gh-subtle: #161b22;
+    --gh-border: #30363d;
+    --gh-border-muted: #21262d;
+    --gh-text: #e6edf3;
+    --gh-muted: #8b949e;
+    --gh-link: #58a6ff;
+    --gh-green: #238636;
+    --gh-green-text: #3fb950;
+    --gh-green-bg: rgba(46, 160, 67, 0.14);
+    --gh-green-border: rgba(46, 160, 67, 0.40);
+
+    /* Shared accents */
+    --amber: #f5d599;
+    --amber-dot: #eab308;
+    --mint: #9ee29b;
+    --mint-dot: #22c55e;
+    --coral: #f87171;
+    --blue: #60a5fa;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", SFMono-Regular, ui-monospace, Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-stage);
+    color: var(--orca-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  /* ── Stage Layout ─────────────────────────────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 24px 36px;
+    background: var(--bg-stage);
+    overflow: hidden;
+  }
+  body.embed-mode .stage {
+    padding: 6px 12px 8px;
+  }
+  body.embed-mode .top-tabs-wrap {
+    margin-bottom: 8px;
+  }
+  body.embed-mode .window-stage {
+    width: calc(100vw - 24px);
+    height: calc(100vh - 58px);
+  }
+
+  /* ── Top 3-Step Continuous Progress Pill Bar (1:1 orca.dev) ───────────── */
+  .top-tabs-wrap {
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: center;
+    position: relative;
+    z-index: 20;
+  }
+
+  .tablist {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.028);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+  }
+
+  .tab-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.44);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: color 180ms ease, background 180ms ease;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .tab-btn[aria-selected="true"] {
+    background: rgba(255, 255, 255, 0.095);
+    color: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+
+  .tab-tag {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.42);
+  }
+  .tab-btn[aria-selected="true"] .tab-tag {
+    color: var(--mint);
+  }
+
+  .tab-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  .tab-progress-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    background: rgba(255, 255, 255, 0.68);
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* ── Window Stage & Split Bezel ───────────────────────────────────────── */
+  .window-stage {
+    position: relative;
+    width: min(1280px, calc(100vw - 64px));
+    height: min(742px, calc(100vh - 102px));
+    display: flex;
+    align-items: stretch;
+  }
+
+  .ambient-glow {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: -26px;
+    bottom: 14px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, 0.04);
+    filter: blur(64px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .window-bezel {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: var(--bg-bezel);
+    padding: 6px;
+    box-shadow:
+      0 56px 160px -28px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(255, 255, 255, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+  }
+
+  .split-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 9px;
+    border: 1px solid var(--border-hairline);
+    background: #0d0e11;
+  }
+
+  .split-main {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 46% 54%;
+    overflow: hidden;
+  }
+
+  /* ── LEFT HALF: 1:1 Orca Automation & Bubble Window ──────────────────── */
+  .orca-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--orca-pane);
+    border-right: 1px solid rgba(255, 255, 255, 0.10);
+    overflow: hidden;
+  }
+
+  .pane-titlebar {
+    height: 38px;
+    flex-shrink: 0;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--orca-top);
+    border-bottom: 1px solid var(--orca-border);
+  }
+
+  .tb-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .traffic-lights {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tl {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: block;
+  }
+  .tl-red { background: #ff5f57; }
+  .tl-yellow { background: #ffbd2e; }
+  .tl-green { background: #28c840; }
+
+  .orca-brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f3f4f6;
+  }
+
+  .orca-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(96, 165, 250, 0.14);
+    border: 1px solid rgba(96, 165, 250, 0.30);
+    color: #93c5fd;
+    font-weight: 600;
+  }
+
+  .cron-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: #b4b9c4;
+  }
+
+  .orca-body {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .orca-body::-webkit-scrollbar,
+  .gh-md-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+  .orca-body::-webkit-scrollbar-thumb,
+  .gh-md-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 3px;
+  }
+
+  /* Automation Header Card */
+  .auto-head-card {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--orca-card);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .auto-head-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .bot-av-bubble {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, #60a5fa, #3b82f6);
+    color: #0b1120;
+    font-weight: 800;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .auto-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f3f4f6;
+  }
+  .auto-sub {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--orca-muted);
+    margin-top: 2px;
+  }
+  .run-counter {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: rgba(245, 213, 153, 0.12);
+    border: 1px solid rgba(245, 213, 153, 0.28);
+    color: var(--amber);
+    white-space: nowrap;
+  }
+
+  /* Precheck Schedule Timeline */
+  .section-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--orca-dim);
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .precheck-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .pc-row {
+    padding: 7px 10px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+  }
+  .pc-row.triggered {
+    background: rgba(245, 213, 153, 0.09);
+    border-color: rgba(245, 213, 153, 0.34);
+  }
+  .pc-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .pc-time {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--orca-muted);
+    flex-shrink: 0;
+  }
+  .pc-desc {
+    color: var(--orca-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pc-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pc-pill.skip {
+    background: rgba(255, 255, 255, 0.05);
+    color: #9ca3af;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .pc-pill.wake {
+    background: rgba(245, 213, 153, 0.16);
+    color: var(--amber);
+    border: 1px solid rgba(245, 213, 153, 0.38);
+    font-weight: 600;
+  }
+
+  /* Orca Single-Line Tool Rows (1:1 orca-team-demo.html) */
+  .tool-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: #18181b;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .tool-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    min-width: 0;
+  }
+  .tool-icon {
+    width: 14px;
+    text-align: center;
+    color: #8f949e;
+    flex-shrink: 0;
+    font-size: 11px;
+  }
+  .tool-verb {
+    color: #9ca3af;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .tool-arg {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #e2e5eb;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+  }
+  .tool-stat {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    flex-shrink: 0;
+  }
+  .stat-add { color: var(--mint); font-weight: 600; }
+  .stat-amber { color: var(--amber); font-weight: 600; }
+
+  .working-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: rgba(245, 213, 153, 0.08);
+    border: 1px solid rgba(245, 213, 153, 0.24);
+    font-size: 11.5px;
+    color: var(--amber);
+    margin-top: 2px;
+  }
+
+  .spin-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1.8px solid rgba(245, 213, 153, 0.28);
+    border-top-color: var(--amber);
+    animation: spin 0.9s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Bubble Final Summary Card */
+  .bubble-done-card {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bubble-done-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--mint);
+  }
+  .bubble-done-text {
+    font-size: 12px;
+    line-height: 1.5;
+    color: #e5e7eb;
+  }
+  .bubble-done-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: #9ca3af;
+  }
+
+  /* ── RIGHT HALF: 1:1 GitHub Dark Mode Repo Window ────────────────────── */
+  .gh-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--gh-canvas);
+    overflow: hidden;
+  }
+
+  .gh-topbar {
+    height: 38px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    background: var(--gh-header);
+    border-bottom: 1px solid var(--gh-border-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .gh-repo-crumb {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--gh-text);
+    min-width: 0;
+  }
+  .gh-octo {
+    width: 18px;
+    height: 18px;
+    fill: #e6edf3;
+    flex-shrink: 0;
+  }
+  .gh-org {
+    color: var(--gh-muted);
+    font-weight: 500;
+  }
+  .gh-repo-name {
+    font-weight: 700;
+    color: var(--gh-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gh-private-pill {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--gh-border);
+    color: var(--gh-muted);
+    flex-shrink: 0;
+  }
+
+  .gh-nav-tabs {
+    height: 34px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    background: var(--gh-header);
+    border-bottom: 1px solid var(--gh-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .gh-tabs-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    height: 100%;
+  }
+  .gh-tab {
+    height: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--gh-muted);
+    border-bottom: 2px solid transparent;
+    padding: 0 2px;
+  }
+  .gh-tab.active {
+    color: var(--gh-text);
+    font-weight: 600;
+    border-bottom-color: #f78166;
+  }
+  .gh-count-pill {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(110, 118, 129, 0.35);
+    color: var(--gh-text);
+  }
+
+  .gh-branch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--gh-subtle);
+    border: 1px solid var(--gh-border);
+    color: var(--gh-text);
+  }
+
+  .gh-content {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  /* GitHub Latest Commit Bar */
+  .gh-commit-bar {
+    padding: 8px 12px;
+    border-radius: 6px 6px 0 0;
+    background: var(--gh-subtle);
+    border: 1px solid var(--gh-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .gh-commit-bar.fresh {
+    background: rgba(35, 134, 54, 0.14);
+    border-color: rgba(46, 160, 67, 0.45);
+  }
+  .gh-commit-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .gh-mini-av {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #60a5fa, #3b82f6);
+    color: #0b1120;
+    font-size: 10px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .gh-commit-msg {
+    color: var(--gh-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gh-commit-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--gh-muted);
+    flex-shrink: 0;
+  }
+  .gh-sha {
+    color: var(--gh-link);
+  }
+
+  /* Compact GitHub File List */
+  .gh-file-box {
+    border-radius: 6px;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .gh-file-rows {
+    border: 1px solid var(--gh-border);
+    border-top: 0;
+    border-radius: 0 0 6px 6px;
+    background: var(--gh-canvas);
+  }
+  .gh-file-row {
+    height: 31px;
+    padding: 0 12px;
+    display: grid;
+    grid-template-columns: 200px 1fr 78px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    border-bottom: 1px solid var(--gh-border-muted);
+    cursor: pointer;
+  }
+  .gh-file-row:last-child { border-bottom: 0; }
+  .gh-file-row:hover { background: rgba(255, 255, 255, 0.03); }
+  .gh-file-row.active-file {
+    background: rgba(88, 166, 255, 0.09);
+  }
+  .gh-fname {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--gh-text);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gh-fmsg {
+    color: var(--gh-muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gh-ftime {
+    text-align: right;
+    color: var(--gh-muted);
+    font-size: 11px;
+  }
+  .gh-ftime.fresh {
+    color: var(--gh-green-text);
+    font-weight: 600;
+  }
+
+  /* GitHub Rendered Markdown Preview Card */
+  .gh-md-card {
+    flex: 1;
+    min-height: 0;
+    border: 1px solid var(--gh-border);
+    border-radius: 6px;
+    background: var(--gh-canvas);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .gh-md-head {
+    height: 34px;
+    flex-shrink: 0;
+    padding: 0 12px;
+    background: var(--gh-subtle);
+    border-bottom: 1px solid var(--gh-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .gh-md-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .gh-md-tab {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--gh-muted);
+    cursor: pointer;
+  }
+  .gh-md-tab.active {
+    background: var(--gh-canvas);
+    border-color: var(--gh-border);
+    color: var(--gh-text);
+    font-weight: 600;
+  }
+
+  .gh-md-scroll {
+    flex: 1;
+    min-height: 0;
+    padding: 12px 15px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .md-h1 {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--gh-text);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--gh-border-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .md-entry {
+    padding: 9px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--gh-border-muted);
+    background: rgba(255, 255, 255, 0.015);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .md-entry.new-entry {
+    background: var(--gh-green-bg);
+    border-color: var(--gh-green-border);
+  }
+  .md-entry-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--gh-text);
+  }
+  .md-new-pill {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(46, 160, 67, 0.24);
+    border: 1px solid rgba(63, 185, 80, 0.50);
+    color: #7ee787;
+    white-space: nowrap;
+  }
+  .md-bullets {
+    padding-left: 16px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: #c9d1d9;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .md-code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(110, 118, 129, 0.25);
+    color: #e6edf3;
+  }
+  .md-foot {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--gh-muted);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .incoming-banner {
+    padding: 7px 11px;
+    border-radius: 6px;
+    background: rgba(245, 213, 153, 0.10);
+    border: 1px solid rgba(245, 213, 153, 0.30);
+    color: var(--amber);
+    font-size: 11.5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* ── Bottom Engineering Highlights Bar ────────────────────────────────── */
+  .arch-footer {
+    height: 34px;
+    flex-shrink: 0;
+    background: #121316;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 11.5px;
+  }
+  .arch-pills {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #c9cdd4;
+    overflow: hidden;
+  }
+  .arch-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .arch-right {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--mint);
+    white-space: nowrap;
+  }
+
+  /* ── Virtual Cursor & Click Ripple ────────────────────────────────────── */
+  .v-cursor {
+    position: fixed;
+    left: -40px;
+    top: -40px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.55) 45%, rgba(255, 255, 255, 0) 75%);
+    box-shadow: 0 0 18px rgba(255, 255, 255, 0.72);
+    pointer-events: none;
+    z-index: 90;
+    transform: translate(-50%, -50%);
+    transition: left 560ms cubic-bezier(0.22, 1, 0.36, 1), top 560ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+    opacity: 0;
+  }
+  .v-cursor.visible { opacity: 1; }
+
+  .v-ripple {
+    position: fixed;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+    z-index: 89;
+    transform: translate(-50%, -50%) scale(0.5);
+    opacity: 0;
+  }
+  .v-ripple.pop {
+    animation: ripplePop 480ms ease-out forwards;
+  }
+  @keyframes ripplePop {
+    0%   { transform: translate(-50%, -50%) scale(0.5); opacity: 0.95; }
+    100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+  }
+
+  /* ── Speaker Control Bar ──────────────────────────────────────────────── */
+  .speaker-bar {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(20, 22, 26, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(12px);
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .speaker-bar.hidden { display: none; }
+  .play-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .play-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mint-dot);
+  }
+  .play-dot.paused { background: var(--amber-dot); }
+  .kbd {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #fff;
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <!-- Top 3-Phase Continuous Progress Bar -->
+  <div class="top-tabs-wrap">
+    <div class="tablist" id="tablist" role="tablist">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="0">
+        <span>01 · 0 Token 轻量预检</span>
+        <span class="tab-tag">Hourly Cron</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="1">
+        <span>02 · 线上实测对比与写日志</span>
+        <span class="tab-tag">Bubble Run #103</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="2">
+        <span>03 · GitHub 私有库留痕与详情</span>
+        <span class="tab-tag">main · Verified</span>
+      </button>
+      <div class="tab-progress-track">
+        <div class="tab-progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Split Window: Left Orca Automation + Right GitHub Dark Mode -->
+  <div class="window-stage">
+    <div class="ambient-glow"></div>
+    <div class="window-bezel">
+      <div class="split-shell">
+        <div class="split-main">
+          <!-- LEFT: Orca Automation & Bubble -->
+          <div class="orca-pane">
+            <div class="pane-titlebar">
+              <div class="tb-left">
+                <div class="traffic-lights">
+                  <span class="tl tl-red"></span>
+                  <span class="tl tl-yellow"></span>
+                  <span class="tl tl-green"></span>
+                </div>
+                <span class="orca-brand-pill">Orca · Automations</span>
+                <span class="orca-badge">Bubble</span>
+              </div>
+              <span class="cron-pill">⏱ Hourly at :00</span>
+            </div>
+            <div class="orca-body" id="orcaBody"></div>
+          </div>
+
+          <!-- RIGHT: GitHub Dark Mode -->
+          <div class="gh-pane">
+            <div class="gh-topbar">
+              <div class="gh-repo-crumb">
+                <svg class="gh-octo" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path>
+                </svg>
+                <span class="gh-org">Geniotek-Software</span>
+                <span style="color:#484f58">/</span>
+                <span class="gh-repo-name">geniotek-website-changelog</span>
+                <span class="gh-private-pill">Private</span>
+              </div>
+              <span class="gh-branch-pill">⎇ main</span>
+            </div>
+
+            <div class="gh-nav-tabs">
+              <div class="gh-tabs-left">
+                <span class="gh-tab active">‹› Code</span>
+                <span class="gh-tab">⊙ Commits <span class="gh-count-pill" id="ghCommitCount">102</span></span>
+                <span class="gh-tab">⊞ Releases <span class="gh-count-pill" id="ghReleaseCount">26</span></span>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:10.5px;color:#8b949e">github.com/Geniotek-Software</span>
+            </div>
+
+            <div class="gh-content" id="ghContent"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Engineering Highlights Bar -->
+        <div class="arch-footer">
+          <div class="arch-pills">
+            <span class="arch-item">⚡ <strong style="color:#9ee29b">0 Token</strong> 无变更跳过预检</span>
+            <span style="opacity:0.28">|</span>
+            <span class="arch-item">🔍 实测线上 HTML/CSS 提炼人话变更</span>
+            <span style="opacity:0.28">|</span>
+            <span class="arch-item">🛡️ 基线防重 · 自动过滤空重建</span>
+          </div>
+          <div class="arch-right">✓ 生产环境已稳定运行 103 次</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Virtual Cursor & Ripple -->
+<div class="v-cursor" id="vCursor"></div>
+<div class="v-ripple" id="vRipple"></div>
+
+<!-- Speaker Control Bar -->
+<div class="speaker-bar" id="speakerBar">
+  <span class="play-status"><span class="play-dot" id="playDot"></span><span id="playStateLabel">播放中</span></span>
+  <span><span class="kbd">Space</span> 暂停/继续</span>
+  <span><span class="kbd">1–3</span> 切阶段</span>
+  <span><span class="kbd">R</span> 重播</span>
+  <span><span class="kbd">H</span> 隐藏提示</span>
+</div>
+
+<script>
+(() => {
+  const TAB_DURATION = 11000; // 11s per phase (33s full smooth loop)
+
+  const tablist = document.getElementById('tablist');
+  const tabBtns = Array.from(tablist.querySelectorAll('.tab-btn'));
+  const progressFill = document.getElementById('progressFill');
+  const orcaBody = document.getElementById('orcaBody');
+  const ghContent = document.getElementById('ghContent');
+  const ghCommitCount = document.getElementById('ghCommitCount');
+  const ghReleaseCount = document.getElementById('ghReleaseCount');
+  const vCursor = document.getElementById('vCursor');
+  const vRipple = document.getElementById('vRipple');
+  const speakerBar = document.getElementById('speakerBar');
+  const playDot = document.getElementById('playDot');
+  const playStateLabel = document.getElementById('playStateLabel');
+
+  function setHtmlIfChanged(el, html, scrollBottom = false) {
+    if (!el) return;
+    if (el.__lastHtml === html) return;
+    el.__lastHtml = html;
+    el.innerHTML = html;
+    if (scrollBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  function moveCursorTo(selector, click = false) {
+    const target = document.querySelector(selector);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = rect.left + rect.width * 0.5;
+    const y = rect.top + rect.height * 0.5;
+    vCursor.classList.add('visible');
+    vCursor.style.left = `${x}px`;
+    vCursor.style.top = `${y}px`;
+    if (click) {
+      setTimeout(() => {
+        vRipple.style.left = `${x}px`;
+        vRipple.style.top = `${y}px`;
+        vRipple.classList.remove('pop');
+        void vRipple.offsetWidth;
+        vRipple.classList.add('pop');
+      }, 400);
+    }
+  }
+
+  function renderOrcaPane(tab, p) {
+    const showSkip2   = tab > 0 || p >= 0.25;
+    const showTrigger = tab > 0 || p >= 0.55;
+    const stepDiff    = tab > 1 || (tab === 1 && p >= 0.14);
+    const stepEdit    = tab > 1 || (tab === 1 && p >= 0.44);
+    const stepPush    = tab > 1 || (tab === 1 && p >= 0.72);
+    const showSummary = tab === 2;
+
+    const runLabel = showTrigger ? 'run #103 · ACTIVE' : 'run #102 · IDLE';
+
+    setHtmlIfChanged(orcaBody, `
+      <div class="auto-head-card">
+        <div class="auto-head-left">
+          <div class="bot-av-bubble">B</div>
+          <div>
+            <div class="auto-title">geniotekdev.com 发布自动写日志</div>
+            <div class="auto-sub">scripts/check_geniotek_publish.py --precheck</div>
+          </div>
+        </div>
+        <span class="run-counter">${runLabel}</span>
+      </div>
+
+      <div class="section-label">1 · 每小时轻量预检（无发布零消耗）</div>
+      <div class="precheck-list">
+        <div class="pc-row">
+          <div class="pc-left">
+            <span class="pc-time">16:00</span>
+            <span class="pc-desc">Published 标记与基线一致，无新发布</span>
+          </div>
+          <span class="pc-pill skip">skipped · 0 Token</span>
+        </div>
+        ${showSkip2 ? `
+        <div class="pc-row">
+          <div class="pc-left">
+            <span class="pc-time">17:00</span>
+            <span class="pc-desc">Framer 底层重建无业务内容变动</span>
+          </div>
+          <span class="pc-pill skip">ignored · 0 Token</span>
+        </div>` : ''}
+        ${showTrigger ? `
+        <div class="pc-row triggered" id="pcTriggered">
+          <div class="pc-left">
+            <span class="pc-time" style="color:#f5d599">17:27</span>
+            <span class="pc-desc"><strong>检测到新发布！</strong><code>&lt;!-- Published 09:27Z --&gt;</code></span>
+          </div>
+          <span class="pc-pill wake">⚡ 唤醒 Bubble</span>
+        </div>` : ''}
+      </div>
+
+      ${tab >= 1 ? `
+      <div class="section-label">2 · Bubble 实测对比与 Git 推送链路</div>
+      <div class="tool-stack">
+        <div class="tool-row">
+          <span class="tool-icon">❯</span>
+          <span class="tool-verb">Fetched</span>
+          <span class="tool-arg">geniotekdev.com/ · /about · /contact · sitemap (93 URLs)</span>
+          <span class="tool-stat stat-add">200 OK</span>
+        </div>
+        ${stepDiff ? `
+        <div class="tool-row">
+          <span class="tool-icon">⇄</span>
+          <span class="tool-verb">Diffed</span>
+          <span class="tool-arg">Mobile Navbar About 链接: "/" → "/about"</span>
+          <span class="tool-stat stat-amber">1 real fix</span>
+        </div>` : ''}
+        ${stepEdit ? `
+        <div class="tool-row">
+          <span class="tool-icon">✎</span>
+          <span class="tool-verb">Edited</span>
+          <span class="tool-arg">CHANGELOG.md</span>
+          <span class="tool-stat stat-add">+11 -0</span>
+        </div>
+        <div class="tool-row">
+          <span class="tool-icon">＋</span>
+          <span class="tool-verb">Created</span>
+          <span class="tool-arg">releases/2026-12-06-mobile-navbar-about.md</span>
+          <span class="tool-stat stat-add">new</span>
+        </div>` : ''}
+        ${stepPush ? `
+        <div class="tool-row" id="orcaPushRow">
+          <span class="tool-icon">❯</span>
+          <span class="tool-verb">Ran</span>
+          <span class="tool-arg">git commit &amp;&amp; git push origin main</span>
+          <span class="tool-stat stat-add">8a4f2c9 ✓</span>
+        </div>
+        <div class="tool-row">
+          <span class="tool-icon">✓</span>
+          <span class="tool-verb">Synced</span>
+          <span class="tool-arg">memory/geniotek-publish-state.json（基线防重）</span>
+          <span class="tool-stat stat-add">saved</span>
+        </div>` : `
+        <div class="working-inline">
+          <span class="spin-dot"></span>
+          <span>正在对比新旧线上 HTML 并写入 CHANGELOG.md...</span>
+        </div>`}
+      </div>` : ''}
+
+      ${showSummary ? `
+      <div class="bubble-done-card" id="bubbleDoneCard">
+        <div class="bubble-done-head">
+          <span>✓ 本次官网发布已自动归档至团队 GitHub</span>
+          <span style="font-family:var(--font-mono);font-size:10.5px">9.4s</span>
+        </div>
+        <div class="bubble-done-text">
+          北京时间 <strong>12 月 6 日 17:27</strong>，Geniotek 官网修复了手机端 Navbar 的 <strong>About</strong> 链接（展开菜单点击前往 <code>/about</code>，此前指向首页）。已核对线上 HTML 与 93 条 sitemap，回读确认 GitHub <code>main</code> 分支一致。
+        </div>
+        <div class="bubble-done-meta">
+          <span>Commit: 8a4f2c9</span>
+          <span>•</span>
+          <span>0 duplicates</span>
+          <span>•</span>
+          <span>手动/Bot 发布全覆盖</span>
+        </div>
+      </div>` : ''}
+    `, true);
+  }
+
+  function renderGitHubPane(tab, p, st) {
+    const pushing    = tab === 1 && p >= 0.44 && p < 0.72;
+    const pushed     = tab === 2 || (tab === 1 && p >= 0.72);
+    const activeView = st.manualView || (tab === 2 && p >= 0.52 ? 'release' : 'changelog');
+
+    ghCommitCount.textContent = pushed ? '103' : '102';
+    ghReleaseCount.textContent = pushed ? '27' : '26';
+
+    const latestCommitMsg = pushed
+      ? 'docs: log 2026-12-06 17:27 mobile navbar About link fix'
+      : 'docs: log 2026-12-06 15:21 About Meet the Team layout update';
+    const latestSha = pushed ? '8a4f2c9' : '79e09aa';
+    const latestTime = pushed ? 'just now' : '2 hours ago';
+
+    const changelogHtml = `
+      <div class="md-h1">
+        <span>CHANGELOG.md — geniotekdev.com</span>
+        <span style="font-family:var(--font-mono);font-size:10.5px;color:#8b949e;font-weight:500">Auto-maintained by Bubble</span>
+      </div>
+
+      ${pushed ? `
+      <div class="md-entry new-entry" id="ghNewEntry">
+        <div class="md-entry-head">
+          <span>## [2026-12-06 17:27 CST] — Mobile Navbar About 链接修复</span>
+          <span class="md-new-pill">NEW · just pushed</span>
+        </div>
+        <ul class="md-bullets">
+          <li>修复手机端 Navbar 展开菜单中的 <strong>About</strong> 链接：由原先误指首页 <span class="md-code">/</span> 修正为 <span class="md-code">/about</span>。</li>
+          <li>已核对首页、About 与 Contact 线上 HTML，搜索索引与 sitemap（93 条 URL）一致。</li>
+        </ul>
+        <div class="md-foot">
+          <span>Detail: <span style="color:#58a6ff">releases/2026-12-06-mobile-navbar-about.md</span></span>
+          <span>•</span>
+          <span>Commit 8a4f2c9</span>
+        </div>
+      </div>` : ''}
+
+      <div class="md-entry">
+        <div class="md-entry-head">
+          <span>## [2026-12-06 15:21 CST] — About 页 Meet the Team 照片位置调整</span>
+          <span style="font-family:var(--font-mono);font-size:10px;color:#8b949e">run #101</span>
+        </div>
+        <ul class="md-bullets">
+          <li>调整 <strong>Meet the Team</strong> 中 Jason Hsiung 照片对齐（桌面端居中、平板端修正），并移除悬停右移 <span class="md-code">30px</span> 样式。</li>
+        </ul>
+      </div>
+
+      <div class="md-entry">
+        <div class="md-entry-head">
+          <span>## [2026-12-06 14:54 CST] — Free Discovery Call CTA 样式更新</span>
+          <span style="font-family:var(--font-mono);font-size:10px;color:#8b949e">run #100</span>
+        </div>
+        <ul class="md-bullets">
+          <li>About 页 <strong>Free Discovery Call</strong> 按钮由蓝色改为橙色，文字加大加粗提升点击辨识度。</li>
+        </ul>
+      </div>
+    `;
+
+    const releaseDetailHtml = `
+      <div class="md-h1">
+        <span>releases/2026-12-06-mobile-navbar-about.md</span>
+        <span class="md-new-pill">独立发布详情</span>
+      </div>
+      <div class="md-entry new-entry">
+        <div class="md-entry-head">
+          <span>Geniotek Website Release — 2026-12-06 17:27 CST</span>
+          <span style="font-family:var(--font-mono);font-size:10px;color:#7ee787">UTC 09:27Z</span>
+        </div>
+        <ul class="md-bullets">
+          <li><strong>发布标记：</strong><span class="md-code">&lt;!-- Published 2026-12-06T09:27:14Z --&gt;</span></li>
+          <li><strong>影响页面：</strong>全站移动端导航栏（<span class="md-code">/</span>、<span class="md-code">/about</span>、<span class="md-code">/contact</span>）</li>
+          <li><strong>具体变更：</strong>修复移动端展开菜单中 <strong>About</strong> 入口跳转目标，从首页 <span class="md-code">/</span> 更正为 <span class="md-code">/about</span>。</li>
+          <li><strong>自动验收结果：</strong>线上 HTML 核验通过 · <span class="md-code">searchIndex-*.json</span> 一致 · <span class="md-code">sitemap.xml</span> 93 条 URL 无回归。</li>
+        </ul>
+        <div class="md-foot">
+          <span>Logged by: Bubble (Orca Automation #103)</span>
+          <span>•</span>
+          <span>SHA: 8a4f2c9</span>
+        </div>
+      </div>
+    `;
+
+    setHtmlIfChanged(ghContent, `
+      ${pushing ? `
+      <div class="incoming-banner">
+        <span class="spin-dot"></span>
+        <span>Bubble 正在向 <strong>Geniotek-Software/geniotek-website-changelog (main)</strong> 推送新 Commit...</span>
+      </div>` : ''}
+
+      <div class="gh-file-box">
+        <div class="gh-commit-bar ${pushed ? 'fresh' : ''}">
+          <div class="gh-commit-left">
+            <span class="gh-mini-av">B</span>
+            <strong style="color:#e6edf3;flex-shrink:0">Bubble</strong>
+            <span class="gh-commit-msg">${latestCommitMsg}</span>
+          </div>
+          <div class="gh-commit-right">
+            <span class="gh-sha">${latestSha}</span>
+            <span>${latestTime}</span>
+          </div>
+        </div>
+        <div class="gh-file-rows">
+          <div class="gh-file-row ${activeView === 'release' ? 'active-file' : ''}" data-gh-view="release" id="ghRowRelease">
+            <span class="gh-fname">📁 releases/</span>
+            <span class="gh-fmsg">${pushed ? '2026-12-06-mobile-navbar-about.md' : '2026-12-06-about-team-layout.md'}</span>
+            <span class="gh-ftime ${pushed ? 'fresh' : ''}">${latestTime}</span>
+          </div>
+          <div class="gh-file-row ${activeView === 'changelog' ? 'active-file' : ''}" data-gh-view="changelog" id="ghRowChangelog">
+            <span class="gh-fname">📄 CHANGELOG.md</span>
+            <span class="gh-fmsg">${latestCommitMsg}</span>
+            <span class="gh-ftime ${pushed ? 'fresh' : ''}">${latestTime}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="gh-md-card">
+        <div class="gh-md-head">
+          <div class="gh-md-tabs">
+            <button class="gh-md-tab ${activeView === 'changelog' ? 'active' : ''}" data-gh-view="changelog" id="tabGhChangelog">CHANGELOG.md</button>
+            ${pushed ? `<button class="gh-md-tab ${activeView === 'release' ? 'active' : ''}" data-gh-view="release" id="tabGhRelease">releases/2026-12-06-mobile-navbar-about.md</button>` : ''}
+          </div>
+          <span style="font-family:var(--font-mono);font-size:10px;color:#8b949e">Markdown Preview</span>
+        </div>
+        <div class="gh-md-scroll">
+          ${activeView === 'release' && pushed ? releaseDetailHtml : changelogHtml}
+        </div>
+      </div>
+    `);
+  }
+
+  const state = {
+    tab: 0,
+    elapsed: 0,
+    paused: false,
+    lastFrame: performance.now(),
+    lastRenderKey: '',
+    lastCue: '',
+    manualView: null
+  };
+
+  function getDiscreteRenderKey(tab, p, st) {
+    if (tab === 0) {
+      return `0:${p >= 0.25 ? 1 : 0}${p >= 0.55 ? 1 : 0}:${st.manualView || ''}`;
+    }
+    if (tab === 1) {
+      return `1:${p >= 0.14 ? 1 : 0}${p >= 0.44 ? 1 : 0}${p >= 0.72 ? 1 : 0}:${st.manualView || ''}`;
+    }
+    return `2:${p >= 0.52 ? 1 : 0}:${st.manualView || ''}`;
+  }
+
+  function updateContinuousEffects(tab, p, st) {
+    if (tab === 0) {
+      if (p >= 0.58 && st.lastCue !== 'p1-wake') {
+        st.lastCue = 'p1-wake';
+        moveCursorTo('#pcTriggered', false);
+      }
+    } else if (tab === 1) {
+      if (p >= 0.74 && st.lastCue !== 'p2-push') {
+        st.lastCue = 'p2-push';
+        moveCursorTo('#orcaPushRow', false);
+      }
+    } else if (tab === 2) {
+      if (p >= 0.46 && p < 0.58 && !st.manualView && st.lastCue !== 'p3-click-rel') {
+        st.lastCue = 'p3-click-rel';
+        moveCursorTo('#tabGhRelease', true);
+      } else if (p >= 0.12 && p < 0.44 && st.lastCue !== 'p3-new') {
+        st.lastCue = 'p3-new';
+        moveCursorTo('#ghNewEntry', false);
+      }
+    }
+  }
+
+  function updateProgressBar() {
+    const barRect = tablist.getBoundingClientRect();
+    const activeBtn = tabBtns[state.tab];
+    if (!barRect.width || !activeBtn) return;
+    const btnRect = activeBtn.getBoundingClientRect();
+    const relLeft = btnRect.left - barRect.left;
+    const frac = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const scaleX = (relLeft + btnRect.width * frac) / barRect.width;
+    progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, scaleX))})`;
+  }
+
+  function renderCurrent(force = false) {
+    const p = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const key = getDiscreteRenderKey(state.tab, p, state);
+    if (force || key !== state.lastRenderKey) {
+      state.lastRenderKey = key;
+      renderOrcaPane(state.tab, p);
+      renderGitHubPane(state.tab, p, state);
+    }
+    updateContinuousEffects(state.tab, p, state);
+    updateProgressBar();
+  }
+
+  function goToTab(index, seekFrac = 0) {
+    state.tab = ((index % 3) + 3) % 3;
+    state.elapsed = Math.max(0, Math.min(1, seekFrac)) * TAB_DURATION;
+    state.lastRenderKey = '';
+    state.lastCue = '';
+    state.manualView = null;
+    tabBtns.forEach((b, i) => b.setAttribute('aria-selected', i === state.tab ? 'true' : 'false'));
+    renderCurrent(true);
+  }
+
+  function setPaused(val) {
+    state.paused = val;
+    playDot.classList.toggle('paused', val);
+    playStateLabel.textContent = val ? '已暂停' : '播放中';
+  }
+
+  function tick(now) {
+    const dt = Math.max(0, Math.min(50, now - state.lastFrame));
+    state.lastFrame = now;
+    if (!state.paused) {
+      state.elapsed += dt;
+      if (state.elapsed >= TAB_DURATION) {
+        goToTab(state.tab + 1, 0);
+      } else {
+        renderCurrent(false);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Interactive listeners
+  tabBtns.forEach((btn, idx) => btn.addEventListener('click', () => goToTab(idx, 0)));
+
+  ghContent.addEventListener('click', (e) => {
+    const viewTrigger = e.target.closest('[data-gh-view]');
+    if (viewTrigger) {
+      state.manualView = viewTrigger.dataset.ghView;
+      renderCurrent(true);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setPaused(!state.paused);
+    } else if (e.key >= '1' && e.key <= '3') {
+      goToTab(parseInt(e.key, 10) - 1, 0);
+    } else if (e.key === 'ArrowRight') {
+      goToTab(state.tab + 1, 0);
+    } else if (e.key === 'ArrowLeft') {
+      goToTab(state.tab - 1, 0);
+    } else if (e.key === 'r' || e.key === 'R') {
+      goToTab(state.tab, 0);
+      setPaused(false);
+    } else if (e.key === 'h' || e.key === 'H') {
+      speakerBar.classList.toggle('hidden');
+    }
+  });
+
+  window.addEventListener('resize', updateProgressBar);
+  window.__changelogDemo = { goToTab, setPaused, moveCursorTo };
+
+  const params = new URLSearchParams(window.location.search);
+  const initTab = params.has('tab') ? parseInt(params.get('tab'), 10) : 0;
+  const initSeek = params.has('seek') ? parseFloat(params.get('seek')) : 0;
+  const initPaused = params.get('paused') === '1';
+  const initHideBar = params.get('hidebar') === '1';
+  if (initHideBar) {
+    speakerBar.classList.add('hidden');
+    document.body.classList.add('embed-mode');
+  }
+
+  goToTab(isNaN(initTab) ? 0 : initTab, isNaN(initSeek) ? 0 : initSeek);
+  if (initPaused) setPaused(true);
+
+  if (initSeek > 0) {
+    setTimeout(() => {
+      const targets = ['#pcTriggered', '#orcaPushRow', '#ghNewEntry'];
+      moveCursorTo(targets[state.tab] || '#pcTriggered', false);
+    }, 300);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

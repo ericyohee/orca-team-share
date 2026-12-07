@@ -1,0 +1,3176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Orca — Agent IDE Interactive Demo</title>
+<style>
+  :root {
+    --bg-stage: #0a0a0a;
+    --bg-bezel: rgba(3, 3, 3, 0.90);
+    --bg-sidebar: #2a2a2a;
+    --bg-pane: #151515;
+    --bg-bar: #171717;
+    --bg-tree: #1a1a1a;
+    --bg-terminal: #282c34;
+    --bg-bubble: #252525;
+    --bg-surface: #353535;
+    --border-hairline: rgba(255, 255, 255, 0.07);
+    --border-strong: rgba(255, 255, 255, 0.11);
+    --text-primary: #f0f0f0;
+    --text-body: #dadada;
+    --text-muted: #acacac;
+    --text-dim: #929292;
+    --accent-claude: #D97757;
+    --accent-amber: #eab308;
+    --accent-green: #22c55e;
+    --diff-add-text: #abdfa7;
+    --diff-add-bg: rgba(34, 197, 94, 0.12);
+    --diff-del-text: #f87171;
+    --diff-del-bg: rgba(248, 113, 113, 0.12);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", SFMono-Regular, ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-stage);
+    color: #fafafa;
+    font-family: var(--font-sans);
+    letter-spacing: 0.01em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+  }
+
+  /* ── Stage Layout ─────────────────────────────────────────────────────── */
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px 24px 44px;
+    background: #0a0a0a;
+    overflow: hidden;
+  }
+
+  /* ── Top 4-Tab Pill Bar (1:1 orca.dev) ────────────────────────────────── */
+  .top-tabs-wrap {
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: center;
+    position: relative;
+    z-index: 20;
+  }
+
+  .tablist {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(255, 255, 255, 0.025);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    overflow: hidden;
+  }
+
+  .tab-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.42);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    transition: color 180ms ease, background 180ms ease;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.65);
+  }
+
+  .tab-btn[aria-selected="true"] {
+    background: rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.90);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  }
+
+  .tab-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.10);
+  }
+
+  .tab-progress-fill {
+    position: absolute;
+    inset: 0;
+    transform-origin: left center;
+    background: rgba(255, 255, 255, 0.65);
+    transform: scaleX(0);
+    will-change: transform;
+  }
+
+  /* ── Window Frame Container ───────────────────────────────────────────── */
+  .window-stage {
+    position: relative;
+    width: min(1260px, calc(100vw - 96px));
+    height: min(748px, calc(100vh - 122px));
+    display: flex;
+    align-items: stretch;
+  }
+
+  .ambient-glow {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: -28px;
+    bottom: 16px;
+    border-radius: 32px;
+    background: rgba(255, 255, 255, 0.045);
+    filter: blur(64px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .window-bezel {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(3, 3, 3, 0.90);
+    padding: 6px;
+    box-shadow:
+      0 56px 160px -28px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(255, 255, 255, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    display: flex;
+  }
+
+  .app-shell {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid var(--border-hairline);
+    background: #0a0a0a;
+    color: #fafafa;
+  }
+
+  .app-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ── Column 1: Left Sidebar (#2a2a2a) ─────────────────────────────────── */
+  .sidebar {
+    width: 244px;
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-titlebar {
+    height: 36px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 8px 0 10px;
+    background: var(--bg-sidebar);
+  }
+
+  .traffic-lights {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tl {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: block;
+  }
+
+  .tl-red { background: #ff5f57; }
+  .tl-yellow { background: #ffbd2e; }
+  .tl-green { background: #28c840; }
+
+  .orca-brand {
+    margin-left: 12px;
+    margin-right: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.52);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.80);
+  }
+
+  .sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px 4px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 31px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: rgba(255, 255, 255, 0.62);
+    cursor: pointer;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .nav-item.search-box {
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .nav-item.active {
+    background: rgba(255, 255, 255, 0.11);
+    color: #f0f0f0;
+  }
+
+  .nav-item-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-right-icons {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: rgba(255, 255, 255, 0.36);
+  }
+
+  .sidebar-section-hdr {
+    margin-top: 6px;
+    height: 28px;
+    padding: 0 8px 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sidebar-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: rgba(172, 172, 172, 0.80);
+  }
+
+  .sidebar-tree {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 0 5px 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .host-capsule {
+    margin: 0 3px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(53, 53, 53, 0.72);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .host-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .host-sub {
+    font-size: 10px;
+    color: rgba(172, 172, 172, 0.68);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .host-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 5px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #353535;
+    font-size: 9.5px;
+    font-weight: 500;
+    color: rgba(172, 172, 172, 0.92);
+  }
+
+  .project-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 6px 0 9px;
+    margin-top: 1px;
+  }
+
+  .project-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wt-card {
+    position: relative;
+    margin: 0 3px;
+    padding: 4px 7px 4px 13px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    transition: background 200ms ease, border-color 200ms ease, opacity 260ms ease, transform 260ms ease;
+    cursor: pointer;
+  }
+
+  .wt-card.selected {
+    border-color: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.095);
+  }
+
+  .wt-card.wt-hidden {
+    display: none;
+  }
+
+  .wt-card.wt-spawn-in {
+    transition: opacity 260ms ease, transform 260ms ease;
+  }
+
+  .wt-dot-wrap {
+    margin-top: 5px;
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .spinner-amber {
+    display: block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1.7px solid #eab308;
+    border-top-color: transparent;
+    animation: spin 0.9s linear infinite;
+  }
+
+  .spinner-amber-sm {
+    display: block;
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    border: 1.5px solid #eab308;
+    border-top-color: transparent;
+    animation: spin 0.9s linear infinite;
+  }
+
+  .dot-emerald {
+    display: block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #22c55e;
+  }
+
+  .dot-muted {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .wt-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .wt-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .wt-title {
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wt-pill {
+    flex-shrink: 0;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.07);
+    padding: 1px 5px;
+    font-size: 9.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.68);
+  }
+
+  .wt-branch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .wt-branch {
+    font-size: 10px;
+    line-height: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wt-sessions {
+    margin-left: -6px;
+    margin-top: 1px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .wt-sess {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 19px;
+    padding: 0 4px;
+    border-radius: 4px;
+    min-width: 0;
+  }
+
+  .wt-sess.active-sess {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .wt-sess-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: #b8b8b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wt-sess.active-sess .wt-sess-name {
+    color: #efefef;
+  }
+
+  .wt-sess-meta {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: rgba(172, 172, 172, 0.68);
+    white-space: nowrap;
+  }
+
+  .sidebar-footer {
+    margin-top: auto;
+    height: 34px;
+    flex-shrink: 0;
+    border-top: 1px solid var(--border-hairline);
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .sidebar-footer-group {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  /* ── Columns 2 & 3: Main & Split Panes ────────────────────────────────── */
+  .workspace-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    position: relative;
+    background: var(--bg-pane);
+    overflow: hidden;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--bg-pane);
+    position: relative;
+  }
+
+  .pane-center {
+    flex: 1.14;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  .pane-right {
+    flex: 1;
+    border-right: 1px solid var(--border-hairline);
+  }
+
+  .pane-tabbar {
+    height: 36px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-bar);
+    border-bottom: 1px solid var(--border-hairline);
+    overflow: hidden;
+  }
+
+  .pane-tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 220px;
+    min-width: 0;
+    padding: 0 9px;
+    border-right: 1px solid var(--border-hairline);
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--bg-bar);
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+    white-space: nowrap;
+  }
+
+  .pane-tab.active {
+    background: var(--bg-pane);
+    color: var(--text-primary);
+    margin-bottom: -1px;
+    z-index: 2;
+  }
+
+  .pane-tab.terminal-active {
+    background: var(--bg-terminal);
+    color: var(--text-primary);
+    margin-bottom: -1px;
+    z-index: 2;
+  }
+
+  .pane-tab-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pane-tab-close {
+    opacity: 0.45;
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .pane-tab-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 6px;
+    color: var(--text-muted);
+  }
+
+  .pane-tab-action-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    border: 0;
+    background: transparent;
+    color: #9e9e9e;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+
+  .pane-tab-action-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: #e5e5e5;
+  }
+
+  /* ── Chat Stream (Center & Dual-Bot Right) ────────────────────────────── */
+  .chat-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 16px 18px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+  }
+
+  .chat-scroll::-webkit-scrollbar { width: 5px; }
+  .chat-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 99px; }
+
+  .msg-user-wrap {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .msg-user {
+    max-width: 86%;
+    border-radius: 14px;
+    border: 1px solid rgba(240, 240, 240, 0.07);
+    background: var(--bg-bubble);
+    padding: 9px 13px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #ededed;
+  }
+
+  .elapsed-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--text-dim);
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .msg-assistant {
+    font-size: 13px;
+    line-height: 1.58;
+    color: var(--text-body);
+  }
+
+  .msg-assistant strong {
+    color: #f3f3f3;
+    font-weight: 500;
+  }
+
+  .msg-assistant code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #e8e8e8;
+  }
+
+  .msg-bullets {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 14px;
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: #d2d2d2;
+  }
+
+  /* Signature Orca Single-Line Tool Call */
+  .tool-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 12.5px;
+    line-height: 18px;
+    color: #9e9e9e;
+  }
+
+  .tool-icon {
+    flex-shrink: 0;
+    color: #888888;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .tool-verb {
+    flex-shrink: 0;
+    color: #9a9a9a;
+  }
+
+  .tool-arg {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #c8c8c8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tool-stat-diff {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    display: inline-flex;
+    gap: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stat-add { color: var(--diff-add-text); }
+  .stat-del { color: var(--diff-del-text); }
+  .stat-muted {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: #929292;
+  }
+
+  /* Orca Worker / Mail Dispatch Card (1:1 from reference HTML) */
+  .dispatch-card {
+    position: relative;
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: #171717;
+    padding: 7px 11px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-primary);
+  }
+
+  .dispatch-card.highlight-ring {
+    border-color: rgba(255, 255, 255, 0.24);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.035);
+  }
+
+  .dispatch-icon-box {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dispatch-badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #171717;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dispatch-label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .dispatch-target {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .dispatch-time {
+    margin-left: auto;
+    font-size: 11px;
+    color: #8f8f8f;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .working-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: #a6a6a6;
+    margin-top: 2px;
+  }
+
+  .working-ring {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    border: 1.6px solid rgba(255, 255, 255, 0.22);
+    border-top-color: #b8b8b8;
+    animation: spin 0.9s linear infinite;
+  }
+
+  /* ── Bottom Native Orca Composer ──────────────────────────────────────── */
+  .composer-wrap {
+    flex-shrink: 0;
+    padding: 6px 14px 12px;
+    background: var(--bg-pane);
+  }
+
+  .composer {
+    border-radius: 13px;
+    border: 1px solid rgba(240, 240, 240, 0.09);
+    background: rgba(240, 240, 240, 0.04);
+    padding: 7px 9px 7px 11px;
+    transition: border-color 180ms ease;
+  }
+
+  .composer.typing {
+    border-color: rgba(255, 255, 255, 0.20);
+  }
+
+  .composer-input {
+    min-height: 36px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #e8e8e8;
+    display: flex;
+    align-items: flex-start;
+  }
+
+  .composer-placeholder {
+    color: var(--text-dim);
+  }
+
+  .caret-blink {
+    display: inline-block;
+    width: 1.5px;
+    height: 14px;
+    background: #e5e5e5;
+    margin-left: 1px;
+    vertical-align: -2px;
+    animation: blink 0.9s step-end infinite;
+  }
+
+  .composer-bar {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .composer-left, .composer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .full-access {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--accent-amber);
+    padding: 2px 5px;
+    border-radius: 5px;
+  }
+
+  .model-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #c2c2c2;
+    padding: 2px 5px;
+  }
+
+  .composer-send {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #262626;
+    color: #f0f0f0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── Right Split Pane Views ───────────────────────────────────────────── */
+  /* 1. Ghostty Terminal (#282c34 exact) */
+  .terminal-view {
+    flex: 1;
+    min-height: 0;
+    background: var(--bg-terminal);
+    padding: 13px 14px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: #e8eaed;
+    overflow: hidden;
+  }
+
+  .term-prompt { color: #b8c0cc; }
+  .term-cmd { color: #ffffff; font-weight: 500; }
+  .term-dim { color: #8c95a6; }
+  .term-amber { color: #e5c07b; }
+  .term-green { color: #98c379; }
+  .term-red { color: #e06c75; }
+
+  /* 2. Code / Markdown / Diff Editor */
+  .editor-view {
+    flex: 1;
+    min-height: 0;
+    background: #151515;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .editor-meta {
+    height: 28px;
+    flex-shrink: 0;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    background: #171717;
+  }
+
+  .code-lines {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.65;
+  }
+
+  .code-line {
+    display: flex;
+    padding: 0 12px 0 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .code-line.diff-add {
+    background: var(--diff-add-bg);
+    color: #ddf4dc;
+  }
+
+  .code-line.diff-del {
+    background: var(--diff-del-bg);
+    color: #fca5a5;
+  }
+
+  .code-line.highlight-line {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .ln {
+    width: 36px;
+    flex-shrink: 0;
+    text-align: right;
+    padding-right: 10px;
+    color: #5d5d5d;
+    font-size: 10.5px;
+    user-select: none;
+  }
+
+  .code-line.diff-add .ln { color: rgba(171, 223, 167, 0.7); }
+  .code-line.diff-del .ln { color: rgba(248, 113, 113, 0.7); }
+
+  .code-text {
+    flex: 1;
+    min-width: 0;
+    color: #d0d0d0;
+  }
+
+  .code-line.diff-add .code-text { color: #d6f5d4; }
+  .code-line.diff-del .code-text { color: #fecaca; }
+
+  .md-h { color: #f0f0f0; font-weight: 600; }
+  .md-k { color: #acacac; }
+
+  /* Inline Review Comment Box (Diff Review) */
+  .inline-comment {
+    margin: 5px 12px 6px 36px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: #1e1e1e;
+    padding: 8px 10px;
+    font-family: var(--font-sans);
+  }
+
+  .inline-comment-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .inline-comment-body {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #e8e8e8;
+  }
+
+  .inline-comment-reply {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--border-hairline);
+    font-size: 11px;
+    color: var(--diff-add-text);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  /* Split Vertical Stack inside Center-Right Pane */
+  .pane-vstack {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .pane-vstack-top {
+    flex: 1.08;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border-hairline);
+    overflow: hidden;
+  }
+
+  .pane-vstack-bottom {
+    flex: 0.92;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #151515;
+    overflow: hidden;
+  }
+
+  /* Orca Items Needs You Card */
+  .items-panel {
+    flex: 1;
+    min-height: 0;
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .item-card {
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: #1b1b1b;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .item-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 500;
+    background: rgba(234, 179, 8, 0.14);
+    color: #facc15;
+    border: 1px solid rgba(234, 179, 8, 0.25);
+  }
+
+  .item-badge.approved {
+    background: rgba(34, 197, 94, 0.14);
+    color: #86efac;
+    border-color: rgba(34, 197, 94, 0.28);
+  }
+
+  .item-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.35;
+  }
+
+  .item-meta {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
+
+  .item-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: #b8b8b8;
+  }
+
+  .item-check-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .item-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .btn-orca-primary {
+    height: 29px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: #f0f0f0;
+    color: #0f0f0f;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 180ms ease;
+  }
+
+  .btn-orca-primary.done {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.36);
+    color: #86efac;
+  }
+
+  .btn-orca-ghost {
+    height: 29px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    background: rgba(255, 255, 255, 0.04);
+    color: #c8c8c8;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* ── Mailbox Floating Pill Bridge (Tab 3) ─────────────────────────────── */
+  .mailbox-bridge {
+    position: absolute;
+    left: calc(53.2% - 92px);
+    bottom: 112px;
+    width: 184px;
+    z-index: 15;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+
+  .mailbox-bridge.visible {
+    display: flex;
+  }
+
+  .mailbox-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(23, 23, 23, 0.94);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #dadada;
+    white-space: nowrap;
+  }
+
+  .mailbox-track {
+    position: relative;
+    width: 128px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+  }
+
+  .mailbox-line {
+    width: 100%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .mail-packet {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    transform: translate(-50%, -50%);
+    width: 22px;
+    height: 16px;
+    border-radius: 5px;
+    background: #f0f0f0;
+    color: #111111;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 14px rgba(255, 255, 255, 0.65);
+    opacity: 0;
+    transition: left 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  }
+
+  .mail-packet.fly-right {
+    opacity: 1;
+    left: 100%;
+  }
+
+  .mail-packet.fly-left {
+    opacity: 1;
+    left: 0%;
+  }
+
+  /* ── Column 4: Far-Right File Tree (#1a1a1a) ──────────────────────────── */
+  .file-tree-pane {
+    width: 174px;
+    flex-shrink: 0;
+    background: var(--bg-tree);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .top-right-tools {
+    height: 36px;
+    flex-shrink: 0;
+    background: var(--bg-bar);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .tool-pill-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: #d8d8d8;
+  }
+
+  .ft-repo-hdr {
+    height: 30px;
+    padding: 0 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e5e5e5;
+  }
+
+  .ft-seg {
+    margin: 2px 8px 6px;
+    padding: 2px;
+    border-radius: 6px;
+    background: #252525;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+
+  .ft-seg-btn {
+    height: 22px;
+    border-radius: 4px;
+    border: 0;
+    background: transparent;
+    color: #9a9a9a;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .ft-seg-btn.active {
+    background: #353535;
+    color: #f0f0f0;
+  }
+
+  .ft-filter {
+    margin: 0 8px 6px;
+    height: 25px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: #222222;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #888888;
+  }
+
+  .ft-list {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 2px 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .ft-row {
+    height: 23px;
+    padding: 0 6px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: #bcbcbc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ft-row.indent-1 { padding-left: 16px; }
+  .ft-row.indent-2 { padding-left: 26px; }
+
+  .ft-row.active-file {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f0f0f0;
+  }
+
+  .ft-row.modified-file .ft-name {
+    color: var(--diff-add-text);
+  }
+
+  .ft-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Bottom Status Bar (1:1 orca.dev) ─────────────────────────────────── */
+  .statusbar {
+    height: 26px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 10px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--bg-bar);
+    font-size: 11px;
+    color: var(--text-muted);
+    overflow: hidden;
+  }
+
+  .sb-left, .sb-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+  }
+
+  .sb-right {
+    margin-left: auto;
+  }
+
+  .quota-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quota-bar {
+    width: 42px;
+    height: 5px;
+    border-radius: 999px;
+    background: #262626;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .quota-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(172, 172, 172, 0.42);
+  }
+
+  .quota-fill.free {
+    background: rgba(34, 197, 94, 0.52);
+  }
+
+  .quota-val {
+    color: #e6e6e6;
+    font-size: 10.5px;
+  }
+
+  .sb-metric {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    color: #acacac;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Right-Edge Peeking & Slide-Out iPhone Companion App ──────────────── */
+  .iphone-dock {
+    position: fixed;
+    right: -198px;
+    top: 50%;
+    transform: translateY(-48%);
+    width: 244px;
+    height: 492px;
+    z-index: 30;
+    border-radius: 38px;
+    padding: 7px;
+    background: linear-gradient(160deg, #2b2b2d 0%, #141416 45%, #232325 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      -24px 36px 90px rgba(0, 0, 0, 0.92),
+      0 0 0 1px rgba(0, 0, 0, 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    opacity: 0.72;
+    transition: right 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+  }
+
+  .iphone-dock.slid-out {
+    right: 22px;
+    opacity: 1;
+  }
+
+  .iphone-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 32px;
+    background: #0d0d0f;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  .iphone-statusbar {
+    height: 36px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 600;
+    color: #f0f0f0;
+    position: relative;
+  }
+
+  .dynamic-island {
+    position: absolute;
+    left: 50%;
+    top: 9px;
+    transform: translateX(-50%);
+    width: 68px;
+    height: 19px;
+    border-radius: 999px;
+    background: #000000;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .iphone-app-hdr {
+    padding: 8px 14px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-hairline);
+  }
+
+  .iphone-app-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f0f0f0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .iphone-body {
+    flex: 1;
+    padding: 12px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .ios-notif {
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: #18181b;
+    padding: 10px 11px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    opacity: 0;
+    transform: translateY(-10px);
+    transition: opacity 320ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .ios-notif.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .ios-notif-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #9a9a9a;
+    margin-bottom: 4px;
+  }
+
+  .ios-notif-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f2f2f2;
+    margin-bottom: 4px;
+  }
+
+  .ios-notif-desc {
+    font-size: 11px;
+    line-height: 1.45;
+    color: #b4b4b4;
+    margin-bottom: 9px;
+  }
+
+  .ios-notif-code {
+    display: block;
+    margin-top: 4px;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: #fca5a5;
+  }
+
+  .ios-action-btn {
+    width: 100%;
+    height: 32px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: #f0f0f0;
+    color: #0e0e0e;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: all 200ms ease;
+  }
+
+  .ios-action-btn.dispatched {
+    background: rgba(34, 197, 94, 0.16);
+    border-color: rgba(34, 197, 94, 0.38);
+    color: #86efac;
+  }
+
+  .iphone-mini-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .iphone-mini-card {
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    background: #141416;
+    padding: 8px 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #a8a8a8;
+  }
+
+  .iphone-homebar {
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .iphone-homebar span {
+    width: 84px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  /* ── Virtual Glowing Cursor (1:1 orca.dev white orb) ──────────────────── */
+  .virtual-cursor {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    margin-top: -9px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 60;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.48) 45%, rgba(255, 255, 255, 0) 72%);
+    filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.85));
+    transition: left 620ms cubic-bezier(0.22, 1, 0.36, 1), top 620ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms ease, opacity 240ms ease;
+    opacity: 0;
+  }
+
+  .virtual-cursor.visible {
+    opacity: 1;
+  }
+
+  .virtual-cursor.pressing {
+    transform: scale(0.8);
+  }
+
+  .cursor-ripple {
+    position: fixed;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    margin-top: -7px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
+    pointer-events: none;
+    z-index: 59;
+    animation: rippleOut 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  /* ── Ultra-Minimal Speaker Control Pill (Bottom Center, H to Hide) ────── */
+  .speaker-bar {
+    position: fixed;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 24px;
+    padding: 0 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(18, 18, 18, 0.72);
+    color: rgba(255, 255, 255, 0.40);
+    font-size: 11px;
+    backdrop-filter: blur(8px);
+    transition: opacity 200ms ease, color 200ms ease;
+  }
+
+  .speaker-bar:hover {
+    color: rgba(255, 255, 255, 0.78);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .speaker-bar.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .speaker-bar kbd {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.07);
+    color: rgba(255, 255, 255, 0.68);
+  }
+
+  .speaker-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #22c55e;
+  }
+
+  .speaker-dot.paused {
+    background: #eab308;
+  }
+
+  /* ── Keyframes ────────────────────────────────────────────────────────── */
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes rippleOut {
+    0% { transform: scale(0.7); opacity: 0.9; }
+    100% { transform: scale(2.8); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <!-- Top 4-Tab Pill Bar (1:1 orca.dev) -->
+  <div class="top-tabs-wrap">
+    <div class="tablist" role="tablist" aria-label="Orca 团队演示场景" id="tablist">
+      <button type="button" class="tab-btn" role="tab" data-tab="0" aria-selected="true">Bot 记忆与规范</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="1" aria-selected="false">多 Worker 并行与拍板</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="2" aria-selected="false">跨 Bot 邮箱协作</button>
+      <button type="button" class="tab-btn" role="tab" data-tab="3" aria-selected="false">定时自动化与手机审批</button>
+      <div class="tab-progress-track" aria-hidden="true">
+        <span class="tab-progress-fill" id="tabProgressFill"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Central Orca Desktop Window -->
+  <div class="window-stage">
+    <div class="ambient-glow" aria-hidden="true"></div>
+    <div class="window-bezel">
+      <div class="app-shell">
+        <div class="app-body">
+
+          <!-- Column 1: Left Sidebar (#2a2a2a) -->
+          <aside class="sidebar">
+            <div class="sidebar-titlebar">
+              <div class="traffic-lights">
+                <span class="tl tl-red"></span>
+                <span class="tl tl-yellow"></span>
+                <span class="tl tl-green"></span>
+              </div>
+              <span class="orca-brand">Orca</span>
+              <button class="icon-btn" aria-label="Toggle sidebar" tabindex="-1">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+              </button>
+            </div>
+
+            <nav class="sidebar-nav">
+              <div class="nav-item search-box">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+                <span class="nav-item-label">Search</span>
+              </div>
+              <div class="nav-item" id="navTasks">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/></svg>
+                <span class="nav-item-label">Tasks</span>
+                <span class="nav-right-icons">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"/></svg>
+                </span>
+              </div>
+              <div class="nav-item" id="navAutomations">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 14v2.2l1.6 1"/><path d="M16 2v4"/><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M3 10h5"/><path d="M8 2v4"/><circle cx="16" cy="16" r="6"/></svg>
+                <span class="nav-item-label">Automations</span>
+              </div>
+            </nav>
+
+            <div class="sidebar-section-hdr">
+              <span class="sidebar-section-title">Bots &amp; Projects</span>
+              <div class="sidebar-footer-group">
+                <span class="icon-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg></span>
+                <span class="icon-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+              </div>
+            </div>
+
+            <div class="sidebar-tree" id="sidebarTree">
+              <!-- Populated cleanly by JS per tab state -->
+            </div>
+
+            <div class="sidebar-footer">
+              <div class="sidebar-footer-group">
+                <span class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg></span>
+                <span class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></span>
+              </div>
+              <div class="sidebar-footer-group">
+                <span class="icon-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg></span>
+                <span class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v14"/><path d="M12 3v8"/><path d="M19 3v18"/></svg></span>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Columns 2 & 3: Center & Center-Right Split Area -->
+          <div class="workspace-area">
+
+            <!-- Floating Mailbox Bridge (Visible on Tab 3) -->
+            <div class="mailbox-bridge" id="mailboxBridge">
+              <div class="mailbox-pill">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                <span>Persistent Mailbox (SQLite)</span>
+              </div>
+              <div class="mailbox-track">
+                <div class="mailbox-line"></div>
+                <div class="mail-packet" id="mailPacket">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Column 2: Center Main Chat Pane -->
+            <section class="pane pane-center">
+              <div class="pane-tabbar" id="centerTabbar"></div>
+              <div class="chat-scroll" id="centerStream"></div>
+              <div class="composer-wrap">
+                <div class="composer" id="centerComposer">
+                  <div class="composer-input" id="centerComposerInput">
+                    <span class="composer-placeholder">Ask anything, @ to mention files, / for commands</span>
+                  </div>
+                  <div class="composer-bar">
+                    <div class="composer-left">
+                      <span class="icon-btn" style="width:22px;height:22px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+                      <span class="full-access">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                        <span>Full access</span>
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                      </span>
+                    </div>
+                    <div class="composer-right">
+                      <span class="model-select" id="centerModelLabel">Gemini 3.1 Pro <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+                      <span class="icon-btn" style="width:22px;height:22px;color:#8e8e8e;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></span>
+                      <span class="composer-send" id="centerSendBtn">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect width="14" height="14" x="5" y="5" rx="2.5"/></svg>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Column 3: Center-Right Split Pane -->
+            <section class="pane pane-right">
+              <div class="pane-tabbar" id="rightTabbar"></div>
+              <div id="rightContent" style="flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;"></div>
+            </section>
+          </div>
+
+          <!-- Column 4: Far-Right File Tree Pane -->
+          <aside class="file-tree-pane">
+            <div class="top-right-tools">
+              <span class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></span>
+              <span class="icon-btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></span>
+              <span class="tool-pill-group">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+              </span>
+            </div>
+
+            <div class="ft-repo-hdr">
+              <span id="ftRepoName">geniotek-website</span>
+              <span style="display:inline-flex;gap:4px;color:#8a8a8a;">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+              </span>
+            </div>
+
+            <div class="ft-seg">
+              <button type="button" class="ft-seg-btn active" tabindex="-1">Names</button>
+              <button type="button" class="ft-seg-btn" tabindex="-1">Contents</button>
+            </div>
+
+            <div class="ft-filter">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" x2="21" y1="6" y2="6"/><line x1="6" x2="18" y1="12" y2="12"/><line x1="10" x2="14" y1="18" y2="18"/></svg>
+              <span>Find files</span>
+            </div>
+
+            <div class="ft-list" id="fileTreeList"></div>
+          </aside>
+        </div>
+
+        <!-- Bottom Orca Quota & Telemetry Status Bar (1:1 orca.dev) -->
+        <footer class="statusbar">
+          <div class="sb-left">
+            <!-- Claude -->
+            <span class="quota-item">
+              <svg height="12" width="12" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757"/></svg>
+              <span class="quota-bar"><span class="quota-fill" style="width:59%"></span></span>
+              <span class="quota-val">42% 2h 48m</span>
+              <span>·</span>
+              <span class="quota-val">59% 4d 6h</span>
+            </span>
+
+            <!-- Codex -->
+            <span class="quota-item">
+              <svg fill="rgba(255,255,255,0.58)" fill-rule="evenodd" height="12" width="12" viewBox="0 0 24 24"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></svg>
+              <span class="quota-bar"><span class="quota-fill" style="width:63%"></span></span>
+              <span class="quota-val">48% 3h 12m</span>
+              <span>·</span>
+              <span class="quota-val">63% 1d 9h</span>
+            </span>
+
+            <!-- OpenCode Free -->
+            <span class="quota-item">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#c8c8c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="16" x="3" y="4" rx="2.5"/><path d="m8 9 3 3-3 3"/><path d="M13 15h3"/></svg>
+              <span class="quota-bar" style="width:34px;"><span class="quota-fill free" style="width:100%"></span></span>
+              <span class="quota-val">Free · 10 models</span>
+            </span>
+
+            <!-- CodeBuddy -->
+            <span class="quota-item">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#c8c8c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>
+              <span class="quota-bar" style="width:34px;"><span class="quota-fill" style="width:86%"></span></span>
+              <span class="quota-val">86/100 credits</span>
+            </span>
+
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.42)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+          </div>
+
+          <div class="sb-right">
+            <span class="sb-metric"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 22V7a1 1 0 0 0-1-1H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5a1 1 0 0 0-1-1H2"/><rect x="14" y="2" width="8" height="8" rx="1"/></svg></span>
+            <span class="sb-metric"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>Off <span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:rgba(172,172,172,0.5);"></span></span>
+            <span class="sb-metric"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="10" rx="2"/><path d="M6 12v-2"/><path d="M10 12v-2"/><path d="M14 12v-2"/><path d="M18 12v-2"/></svg>1.2 GB · &gt;_ 4</span>
+            <span class="sb-metric"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg>3</span>
+            <span class="sb-metric"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/></svg>2 hosts</span>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right-Edge Peeking & Slide-Out iPhone Companion App -->
+  <div class="iphone-dock" id="iphoneDock" aria-label="Orca Mobile Companion App">
+    <div class="iphone-screen">
+      <div class="iphone-statusbar">
+        <span>10:02</span>
+        <div class="dynamic-island"></div>
+        <span style="display:inline-flex;align-items:center;gap:4px;font-size:10px;">
+          <span>5G</span>
+          <span style="display:inline-block;width:16px;height:8px;border:1px solid rgba(255,255,255,0.6);border-radius:2px;padding:1px;"><span style="display:block;width:80%;height:100%;background:#f0f0f0;border-radius:1px;"></span></span>
+        </span>
+      </div>
+
+      <div class="iphone-app-hdr">
+        <div class="iphone-app-title">
+          <span style="width:7px;height:7px;border-radius:50%;background:#22c55e;"></span>
+          <span>Orca Mobile</span>
+        </div>
+        <span style="font-size:10.5px;color:#8a8a8a;">Local Mac</span>
+      </div>
+
+      <div class="iphone-body">
+        <div class="ios-notif" id="iosNotif">
+          <div class="ios-notif-top">
+            <span style="display:inline-flex;align-items:center;gap:5px;color:#dadada;font-weight:500;">
+              <span style="width:6px;height:6px;border-radius:50%;background:#eab308;"></span>
+              Webby · 官网巡检
+            </span>
+            <span>刚刚</span>
+          </div>
+          <div class="ios-notif-title">发现 1 处外链 404，待拍板</div>
+          <div class="ios-notif-desc">
+            巡检扫描 geniotekdev.com 发现失效跳转：
+            <span class="ios-notif-code">/sourcing → /nda-sign (404)</span>
+          </div>
+          <button type="button" class="ios-action-btn" id="iosApproveBtn">
+            <span>立即派 Worker 修复</span>
+          </button>
+        </div>
+
+        <div class="iphone-mini-feed">
+          <div class="iphone-mini-card">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="dot-emerald"></span>
+              <span style="color:#d8d8d8;">Bubble · 发布日志</span>
+            </span>
+            <span style="font-family:var(--font-mono);font-size:10px;">v2.4.0</span>
+          </div>
+          <div class="iphone-mini-card">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="dot-emerald"></span>
+              <span style="color:#d8d8d8;">Copy desk · 审校</span>
+            </span>
+            <span style="font-family:var(--font-mono);font-size:10px;">2m ago</span>
+          </div>
+          <div class="iphone-mini-card" id="iosWorkerCard" style="opacity:0.45;transition:all 260ms ease;">
+            <span style="display:inline-flex;align-items:center;gap:6px;">
+              <span class="dot-muted" id="iosWorkerDot"></span>
+              <span id="iosWorkerLabel">fix/broken-link</span>
+            </span>
+            <span id="iosWorkerState" style="font-family:var(--font-mono);font-size:10px;">standby</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="iphone-homebar"><span></span></div>
+    </div>
+  </div>
+
+  <!-- Virtual Glowing Cursor -->
+  <div class="virtual-cursor" id="vCursor"></div>
+
+  <!-- Minimal Speaker Control Pill -->
+  <div class="speaker-bar" id="speakerBar">
+    <span class="speaker-dot" id="playDot"></span>
+    <span><kbd>Space</kbd> <span id="playStateLabel">播放中</span></span>
+    <span><kbd>1-4</kbd> / <kbd>← →</kbd> 切换</span>
+    <span><kbd>R</kbd> 重播</span>
+    <span><kbd>H</kbd> 隐藏</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ── SVG Icon Library (Authentic 1:1 paths) ─────────────────────────────
+  const ICONS = {
+    claude: `<svg width="13" height="13" viewBox="0 0 24 24" style="flex-shrink:0;"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757"/></svg>`,
+    codex: `<svg width="13" height="13" viewBox="0 0 24 24" fill="#d8d8d8" fill-rule="evenodd" style="flex-shrink:0;"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></svg>`,
+    antigravity: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#e2e2e2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6Z"/></svg>`,
+    opencode: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c8c8c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect width="18" height="16" x="3" y="4" rx="2.5"/><path d="m8 9 3 3-3 3"/><path d="M13 15h3"/></svg>`,
+    codebuddy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c8c8c8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>`,
+    terminal: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>`,
+    file: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
+    edit: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></svg>`,
+    mail: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`,
+    diff: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M12 3v14"/><path d="M5 10h14"/><path d="M5 21h14"/></svg>`,
+    clock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+    checkCircle: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+    x: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
+    plus: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`,
+    more: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>`,
+    arrowUR: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>`,
+    chevDown: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>`,
+    chevRight: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>`,
+    server: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#acacac" stroke-width="2"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>`,
+    globe: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+    folderAmber: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.8"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+    folderGray: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#8c8c8c" stroke-width="1.8"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>`,
+    docGray: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#7d7d7d" stroke-width="1.8"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`
+  };
+
+  // ── DOM References ─────────────────────────────────────────────────────
+  const tablist = document.getElementById('tablist');
+  const tabBtns = Array.from(tablist.querySelectorAll('.tab-btn'));
+  const progressFill = document.getElementById('tabProgressFill');
+  const sidebarTree = document.getElementById('sidebarTree');
+  const navTasks = document.getElementById('navTasks');
+  const navAutomations = document.getElementById('navAutomations');
+  const centerTabbar = document.getElementById('centerTabbar');
+  const centerStream = document.getElementById('centerStream');
+  const centerComposer = document.getElementById('centerComposer');
+  const centerComposerInput = document.getElementById('centerComposerInput');
+  const centerModelLabel = document.getElementById('centerModelLabel');
+  const rightTabbar = document.getElementById('rightTabbar');
+  const rightContent = document.getElementById('rightContent');
+  const ftRepoName = document.getElementById('ftRepoName');
+  const fileTreeList = document.getElementById('fileTreeList');
+  const mailboxBridge = document.getElementById('mailboxBridge');
+  const mailPacket = document.getElementById('mailPacket');
+  const iphoneDock = document.getElementById('iphoneDock');
+  const iosNotif = document.getElementById('iosNotif');
+  const iosApproveBtn = document.getElementById('iosApproveBtn');
+  const iosWorkerCard = document.getElementById('iosWorkerCard');
+  const iosWorkerDot = document.getElementById('iosWorkerDot');
+  const iosWorkerState = document.getElementById('iosWorkerState');
+  const vCursor = document.getElementById('vCursor');
+  const speakerBar = document.getElementById('speakerBar');
+  const playDot = document.getElementById('playDot');
+  const playStateLabel = document.getElementById('playStateLabel');
+
+  // ── Helper Renderers ───────────────────────────────────────────────────
+  function renderSidebar(opts) {
+    const { activeWt, tab, extraCopyChat, spawnBrokenLink, workersDone } = opts;
+    navAutomations.classList.toggle('active', tab === 3);
+    navTasks.classList.toggle('active', false);
+
+    const wSpinner = workersDone ? `<span class="dot-emerald"></span>` : `<span class="spinner-amber"></span>`;
+    const wSessDot = workersDone ? ICONS.checkCircle : `<span class="spinner-amber-sm"></span>`;
+
+    setHtmlIfChanged(sidebarTree, `
+      <div class="host-capsule">
+        ${ICONS.server}
+        <span class="host-name">Local Mac</span>
+        <span class="host-count">${spawnBrokenLink ? 5 : 4}</span>
+      </div>
+
+      <div class="project-row">
+        ${ICONS.globe}
+        <span class="project-name">geniotek-website</span>
+      </div>
+
+      <div class="wt-card ${activeWt === 'copy-desk' ? 'selected' : ''}" id="wtCopyDesk">
+        <span class="wt-dot-wrap">${tab === 0 || tab === 2 ? '<span class="spinner-amber"></span>' : '<span class="dot-emerald"></span>'}</span>
+        <div class="wt-body">
+          <div class="wt-top">
+            <span class="wt-title">copy-desk</span>
+            <span class="wt-pill">primary</span>
+          </div>
+          <div class="wt-branch-row">
+            <span class="wt-branch">bots/copy-desk</span>
+          </div>
+          <div class="wt-sessions">
+            <div class="wt-sess ${tab === 0 && !extraCopyChat ? 'active-sess' : ''}">
+              ${tab === 0 && !extraCopyChat ? '<span class="spinner-amber-sm"></span>' : ICONS.checkCircle}
+              ${ICONS.antigravity}
+              <span class="wt-sess-name">规范记忆 · Copy desk</span>
+              <span class="wt-sess-meta">gemini-3.1</span>
+              <span class="wt-sess-meta">now</span>
+            </div>
+            ${extraCopyChat ? `
+            <div class="wt-sess active-sess">
+              <span class="spinner-amber-sm"></span>
+              ${ICONS.antigravity}
+              <span class="wt-sess-name">首屏卖点 · Sourcing</span>
+              <span class="wt-sess-meta">gemini-3.1</span>
+              <span class="wt-sess-meta">now</span>
+            </div>` : `
+            <div class="wt-sess ${tab === 2 ? 'active-sess' : ''}">
+              ${tab === 2 ? '<span class="spinner-amber-sm"></span>' : ICONS.checkCircle}
+              ${ICONS.antigravity}
+              <span class="wt-sess-name">官网 V4 审校</span>
+              <span class="wt-sess-meta">gemini-3.1</span>
+              <span class="wt-sess-meta">14m</span>
+            </div>`}
+          </div>
+        </div>
+      </div>
+
+      <div class="wt-card ${activeWt === 'mobile-fix' ? 'selected' : ''}" id="wtMobileFix">
+        <span class="wt-dot-wrap">${tab === 1 ? wSpinner : '<span class="dot-emerald"></span>'}</span>
+        <div class="wt-body">
+          <div class="wt-top"><span class="wt-title">mobile-fix</span></div>
+          <div class="wt-branch-row"><span class="wt-branch">fix/mobile-layout</span></div>
+          <div class="wt-sessions">
+            <div class="wt-sess">
+              ${tab === 1 ? wSessDot : ICONS.checkCircle}
+              ${ICONS.opencode}
+              <span class="wt-sess-name">移动端首屏适配</span>
+              <span class="wt-sess-meta">opencode</span>
+              <span class="wt-sess-meta">2m</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${!spawnBrokenLink ? `
+      <div class="wt-card ${activeWt === 'hero-refactor' ? 'selected' : ''}">
+        <span class="wt-dot-wrap">${tab === 1 ? wSpinner : '<span class="dot-emerald"></span>'}</span>
+        <div class="wt-body">
+          <div class="wt-top"><span class="wt-title">hero-refactor</span></div>
+          <div class="wt-branch-row"><span class="wt-branch">feat/hero-cta</span></div>
+          <div class="wt-sessions">
+            <div class="wt-sess">
+              ${tab === 1 ? wSessDot : ICONS.checkCircle}
+              ${ICONS.claude}
+              <span class="wt-sess-name">Hero CTA 样式重构</span>
+              <span class="wt-sess-meta">opus-5.5</span>
+              <span class="wt-sess-meta">8m</span>
+            </div>
+          </div>
+        </div>
+      </div>` : ''}
+
+      ${spawnBrokenLink ? `
+      <div class="wt-card selected wt-spawn-in" id="wtBrokenLink">
+        <span class="wt-dot-wrap"><span class="spinner-amber"></span></span>
+        <div class="wt-body">
+          <div class="wt-top">
+            <span class="wt-title">fix/broken-link</span>
+            <span class="wt-pill">mobile</span>
+          </div>
+          <div class="wt-branch-row"><span class="wt-branch">fix/sourcing-nda-404</span></div>
+          <div class="wt-sessions">
+            <div class="wt-sess active-sess">
+              <span class="spinner-amber-sm"></span>
+              ${ICONS.codex}
+              <span class="wt-sess-name">修复 /nda-sign 404</span>
+              <span class="wt-sess-meta">gpt-6</span>
+              <span class="wt-sess-meta">now</span>
+            </div>
+          </div>
+        </div>
+      </div>` : ''}
+
+      <div class="host-capsule" style="margin-top:4px;">
+        ${ICONS.server}
+        <span class="host-name">mac-mini</span>
+        <span class="host-sub">mac-mini.local</span>
+        <span class="host-count">2</span>
+      </div>
+
+      <div class="project-row">
+        ${ICONS.folderAmber}
+        <span class="project-name">tymeslot</span>
+      </div>
+
+      <div class="wt-card ${activeWt === 'tymeslot' ? 'selected' : ''}" id="wtTymeslot">
+        <span class="wt-dot-wrap">${tab === 1 && !workersDone ? '<span class="spinner-amber"></span>' : '<span class="dot-emerald"></span>'}</span>
+        <div class="wt-body">
+          <div class="wt-top"><span class="wt-title">qa-check</span></div>
+          <div class="wt-branch-row"><span class="wt-branch">fix/calendly-replace</span></div>
+          <div class="wt-sessions">
+            <div class="wt-sess ${tab === 1 ? 'active-sess' : ''}">
+              ${tab === 1 ? wSessDot : ICONS.checkCircle}
+              ${ICONS.codex}
+              <span class="wt-sess-name">Webby · 预发布验收</span>
+              <span class="wt-sess-meta">gpt-6</span>
+              <span class="wt-sess-meta">now</span>
+            </div>
+            <div class="wt-sess">
+              ${tab === 1 ? wSessDot : ICONS.checkCircle}
+              ${ICONS.codebuddy}
+              <span class="wt-sess-name">Tyme 替换回归测试</span>
+              <span class="wt-sess-meta">buddy</span>
+              <span class="wt-sess-meta">4m</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wt-card ${activeWt === 'changelog' ? 'selected' : ''}" id="wtChangelog">
+        <span class="wt-dot-wrap">${tab === 3 && !spawnBrokenLink ? '<span class="spinner-amber"></span>' : '<span class="dot-emerald"></span>'}</span>
+        <div class="wt-body">
+          <div class="wt-top"><span class="wt-title">website-changelog</span></div>
+          <div class="wt-branch-row"><span class="wt-branch">auto/release-notes</span></div>
+          <div class="wt-sessions">
+            <div class="wt-sess ${tab === 3 && !spawnBrokenLink ? 'active-sess' : ''}">
+              ${ICONS.checkCircle}
+              ${ICONS.antigravity}
+              <span class="wt-sess-name">Bubble · 10:00 日志</span>
+              <span class="wt-sess-meta">cron</span>
+              <span class="wt-sess-meta">now</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  function setHtmlIfChanged(el, html) {
+    if (!el || el.__lastHtml === html) return false;
+    el.__lastHtml = html;
+    el.innerHTML = html;
+    return true;
+  }
+
+  function renderFileTree(repoName, items) {
+    if (ftRepoName.textContent !== repoName) ftRepoName.textContent = repoName;
+    const html = items.map(it => {
+      const cls = ['ft-row'];
+      if (it.indent === 1) cls.push('indent-1');
+      if (it.indent === 2) cls.push('indent-2');
+      if (it.active) cls.push('active-file');
+      if (it.modified) cls.push('modified-file');
+      const icon = it.dir
+        ? `${ICONS.chevRight}${ICONS.folderGray}`
+        : `${ICONS.docGray}`;
+      return `<div class="${cls.join(' ')}">${icon}<span class="ft-name">${it.name}</span></div>`;
+    }).join('');
+    setHtmlIfChanged(fileTreeList, html);
+  }
+
+  function renderPaneTabs(container, tabs, onNewId) {
+    const html = tabs.map((t, i) => `
+      <div class="pane-tab ${t.active ? (t.terminal ? 'terminal-active' : 'active') : ''}" data-rtab="${i}" ${t.id ? `id="${t.id}"` : ''}>
+        ${t.icon || ''}
+        <span class="pane-tab-title">${t.title}</span>
+        <span class="pane-tab-close">${ICONS.x}</span>
+      </div>
+    `).join('') + `
+      <div class="pane-tab-actions">
+        <button type="button" class="pane-tab-action-btn" ${onNewId ? `id="${onNewId}"` : ''} title="New tab">${ICONS.plus}</button>
+        <button type="button" class="pane-tab-action-btn" tabindex="-1">${ICONS.more}</button>
+      </div>
+    `;
+    setHtmlIfChanged(container, html);
+  }
+
+  function setComposerText(text, typing) {
+    centerComposer.classList.toggle('typing', !!typing);
+    const html = !text
+      ? `<span class="composer-placeholder">Ask anything, @ to mention files, / for commands</span>`
+      : `<span>${text}</span>${typing ? '<span class="caret-blink"></span>' : ''}`;
+    setHtmlIfChanged(centerComposerInput, html);
+  }
+
+  function setModelLabel(name) {
+    const html = `${name} <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>`;
+    setHtmlIfChanged(centerModelLabel, html);
+  }
+
+  // ── Virtual Cursor Controller ──────────────────────────────────────────
+  function moveCursorTo(elOrSelector, clickAfter = false) {
+    const el = typeof elOrSelector === 'string' ? document.querySelector(elOrSelector) : elOrSelector;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width * 0.52;
+    const y = r.top + r.height * 0.52;
+    vCursor.classList.add('visible');
+    vCursor.style.left = `${x}px`;
+    vCursor.style.top = `${y}px`;
+    if (clickAfter) {
+      setTimeout(() => triggerRipple(x, y), 460);
+    }
+  }
+
+  function triggerRipple(x, y) {
+    vCursor.classList.add('pressing');
+    setTimeout(() => vCursor.classList.remove('pressing'), 150);
+    const rip = document.createElement('div');
+    rip.className = 'cursor-ripple';
+    rip.style.left = `${x}px`;
+    rip.style.top = `${y}px`;
+    document.body.appendChild(rip);
+    setTimeout(() => rip.remove(), 540);
+  }
+
+  // ── Scenario State Definitions (4 Real Owner Scenarios) ────────────────
+  const TAB_DURATION = 14000; // 14s per tab for comfortable presentation pacing
+
+  // Tab 1: Bot 记忆与规范 (Copy desk · Antigravity)
+  function renderTab1(p, state) {
+    const isNewChat = p >= 0.42;
+    const isRuleSaved = p >= 0.16;
+    const isTypingNotes = p >= 0.48 && p < 0.64;
+    const isNotesSent = p >= 0.64;
+    const isCopyDone = p >= 0.78;
+
+    renderSidebar({
+      activeWt: 'copy-desk',
+      tab: 0,
+      extraCopyChat: isNewChat,
+      spawnBrokenLink: false,
+      workersDone: true
+    });
+
+    setModelLabel('Gemini 3.1 Pro');
+    mailboxBridge.classList.remove('visible');
+    iphoneDock.classList.remove('slid-out');
+    iosNotif.classList.remove('visible');
+
+    renderPaneTabs(centerTabbar, isNewChat ? [
+      { icon: ICONS.antigravity, title: '规范记忆 · Copy desk', active: false },
+      { icon: ICONS.antigravity, title: '首屏卖点 · Sourcing', active: true, id: 'tabNewCopy' }
+    ] : [
+      { icon: ICONS.antigravity, title: '规范记忆 · Copy desk', active: true },
+      { icon: ICONS.antigravity, title: '官网 V4 审校', active: false }
+    ], 'btnNewChat');
+
+    if (!isNewChat) {
+      setHtmlIfChanged(centerStream, `
+        <div class="msg-user-wrap"><div class="msg-user">记住团队官网文案铁律：1. 保留 Geniotek 英文原名；2. 保密协议统一指向 /nda；3. 案例只写具体工程动作，拒绝空话。</div></div>
+        ${p >= 0.08 ? `<div class="elapsed-row">Worked for 3s ${ICONS.chevRight}</div>` : ''}
+        ${p >= 0.11 ? `<div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Read</span><span class="tool-arg">SOUL.md · memory/copy-standard.md</span></div>` : ''}
+        ${isRuleSaved ? `<div class="tool-row"><span class="tool-icon">${ICONS.edit}</span><span class="tool-verb">Edited</span><span class="tool-arg">MEMORY.md</span><span class="tool-stat-diff"><span class="stat-add">+3</span><span class="stat-del">-0</span></span></div>` : ''}
+        ${p >= 0.24 ? `<div class="msg-assistant">已把 3 条文案规范写入 <code>MEMORY.md</code>（2026-12-03）。后续任何新对话都会自动沿用这套品牌口径，无需重复提醒。</div>` : `<div class="working-row"><span class="working-ring"></span><span>Working...</span></div>`}
+      `);
+      setComposerText('', false);
+    } else {
+      const typedNote = 'Manufacturing Sourcing 首屏：48h 工程预审、先签 NDA 再看图、全链路驻厂质检';
+
+      setHtmlIfChanged(centerStream, isNotesSent ? `
+        <div class="msg-user-wrap"><div class="msg-user">${typedNote}</div></div>
+        <div class="elapsed-row">${isCopyDone ? 'Worked for 5s' : 'Working for 3s'} ${ICONS.chevRight}</div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Read</span><span class="tool-arg">MEMORY.md</span><span class="stat-muted">3 rules loaded</span></div>
+        ${p >= 0.72 ? `<div class="tool-row"><span class="tool-icon">${ICONS.edit}</span><span class="tool-verb">Edited</span><span class="tool-arg">src/app/sourcing/page.tsx</span><span class="tool-stat-diff"><span class="stat-add">+14</span><span class="stat-del">-5</span></span></div>` : ''}
+        ${isCopyDone ? `
+          <div class="msg-assistant">
+            已按 <code>MEMORY.md</code> 规范输出 <strong>Geniotek</strong> Manufacturing Sourcing 首屏文案（保留英文原名、CTA 对齐 <code>/nda</code>）：
+            <ul class="msg-bullets">
+              <li><strong>主标题</strong>：Geniotek 驻厂制造寻源 — 48 小时 DFM 工程预审</li>
+              <li><strong>工程动作</strong>：图纸加密核验 → 驻厂首件全检 → 节点照片同步交付</li>
+              <li><strong>主 CTA</strong>：<code>Sign NDA Before CAD Review → /nda</code></li>
+            </ul>
+          </div>` : `<div class="working-row"><span class="working-ring"></span><span>Generating compliant hero copy...</span></div>`}
+      ` : `
+        <div class="elapsed-row">New Chat · Copy desk (Antigravity)</div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Loaded</span><span class="tool-arg">SOUL.md · MEMORY.md (3 rules)</span></div>
+        <div class="msg-assistant" style="color:#9a9a9a;">新会话已自动继承 <code>MEMORY.md</code> 规范记忆，直接丢入原始要点即可成稿。</div>
+      `);
+    }
+
+    // Right Split Pane: MEMORY.md live editor
+    renderPaneTabs(rightTabbar, [
+      { icon: ICONS.file, title: 'MEMORY.md', active: true },
+      { icon: ICONS.file, title: 'SOUL.md', active: false }
+    ]);
+
+    setHtmlIfChanged(rightContent, `
+      <div class="editor-view">
+        <div class="editor-meta">
+          <span>bots/copy-desk/MEMORY.md</span>
+          <span style="color:${isRuleSaved ? '#abdfa7' : '#888'};">${isRuleSaved ? '+3 lines synced' : 'read-only'}</span>
+        </div>
+        <div class="code-lines">
+          <div class="code-line"><span class="ln">1</span><span class="code-text md-h"># Memory — Copy desk</span></div>
+          <div class="code-line"><span class="ln">2</span><span class="code-text md-k">One line per fact, newest first.</span></div>
+          <div class="code-line"><span class="ln">3</span><span class="code-text"></span></div>
+          <div class="code-line"><span class="ln">4</span><span class="code-text">- 2026-11-28 英文官网主色调坚持克制工业风，禁止夸张营销形容词。</span></div>
+          <div class="code-line"><span class="ln">5</span><span class="code-text">- 2026-12-01 核心产品页清单：/sourcing, /cnc, /injection, /pcb, /nda</span></div>
+          ${isRuleSaved ? `
+          <div class="code-line diff-add"><span class="ln">6</span><span class="code-text">+ - 2026-12-03 品牌铁律：所有中英文文案一律保留 Geniotek 原名。</span></div>
+          <div class="code-line diff-add"><span class="ln">7</span><span class="code-text">+ - 2026-12-03 保密协议入口统一指向 /nda，禁止旧路由 /nda-sign。</span></div>
+          <div class="code-line diff-add"><span class="ln">8</span><span class="code-text">+ - 2026-12-03 案例只写具体工程动作（DFM/首件全检/48h 预审）。</span></div>` : ''}
+          <div class="code-line"><span class="ln">${isRuleSaved ? 9 : 6}</span><span class="code-text"></span></div>
+          ${isCopyDone ? `
+          <div class="code-line highlight-line"><span class="ln">10</span><span class="code-text md-h">## Live Check · src/app/sourcing/page.tsx</span></div>
+          <div class="code-line diff-add"><span class="ln">11</span><span class="code-text">+ ctaHref: "/nda"  // matched MEMORY.md L7</span></div>
+          <div class="code-line diff-add"><span class="ln">12</span><span class="code-text">+ brand: "Geniotek" // matched MEMORY.md L6</span></div>` : ''}
+        </div>
+      </div>
+    `);
+
+    renderFileTree('Copy desk', [
+      { dir: true, name: 'memory' },
+      { indent: 1, name: 'copy-standard.md' },
+      { indent: 1, name: 'glossary.md' },
+      { dir: true, name: 'skills' },
+      { indent: 1, name: 'brand-tone/SKILL.md' },
+      { name: 'SOUL.md' },
+      { name: 'MEMORY.md', active: true, modified: isRuleSaved },
+      { name: 'AGENTS.md' },
+      { dir: true, name: 'src/app' },
+      { indent: 1, name: 'sourcing/page.tsx', modified: isCopyDone },
+      { indent: 1, name: 'nda/page.tsx' }
+    ]);
+
+    // Cursor cues handled smoothly in updateContinuousEffects
+  }
+
+  // Tab 2: 多 Worker 并行与拍板 (Webby · Codex + 3 Parallel Worktrees + Diff Review + Needs You)
+  function renderTab2(p, state) {
+    const workersDone = p >= 0.34;
+    const showDiff = p >= 0.30;
+    const commentPosted = p >= 0.52;
+    const showItems = p >= 0.62;
+    const approved = state.manualApproved || p >= 0.82;
+
+    renderSidebar({
+      activeWt: 'tymeslot',
+      tab: 1,
+      extraCopyChat: false,
+      spawnBrokenLink: false,
+      workersDone
+    });
+
+    setModelLabel('GPT-6 Astra');
+    setComposerText('', false);
+    mailboxBridge.classList.remove('visible');
+    iphoneDock.classList.remove('slid-out');
+    iosNotif.classList.remove('visible');
+
+    renderPaneTabs(centerTabbar, [
+      { icon: ICONS.codex, title: 'Webby · 并行调度', active: true },
+      { icon: ICONS.claude, title: 'hero-refactor', active: false }
+    ]);
+
+    const badge = (done) => done
+      ? `<span class="dispatch-badge">${ICONS.checkCircle}</span>`
+      : `<span class="dispatch-badge"><span class="spinner-amber-sm"></span></span>`;
+
+    setHtmlIfChanged(centerStream, `
+      <div class="msg-user-wrap"><div class="msg-user">并行推进官网移动端适配、Hero CTA 重构，以及 Tyme 替换 Calendly 回归测试，跑完把变更汇总给我拍板。</div></div>
+      <div class="elapsed-row">${workersDone ? 'Worked for 1m 18s' : 'Working for 42s'} ${ICONS.chevRight}</div>
+      <div class="msg-assistant">已按任务复杂度分发到 3 个独立 Worktree 并行执行（零阻塞主分支）：</div>
+
+      <div class="dispatch-card ${!workersDone ? 'highlight-ring' : ''}">
+        <span class="dispatch-icon-box">${ICONS.opencode}${badge(workersDone)}</span>
+        <span class="dispatch-label">Started worker</span>
+        <span class="dispatch-target">mobile-fix ${ICONS.arrowUR}</span>
+        <span class="dispatch-time">OpenCode Free</span>
+      </div>
+
+      <div class="dispatch-card ${!workersDone ? 'highlight-ring' : ''}">
+        <span class="dispatch-icon-box">${ICONS.claude}${badge(workersDone)}</span>
+        <span class="dispatch-label">Started worker</span>
+        <span class="dispatch-target">hero-refactor ${ICONS.arrowUR}</span>
+        <span class="dispatch-time">Claude Opus</span>
+      </div>
+
+      <div class="dispatch-card ${!workersDone ? 'highlight-ring' : ''}">
+        <span class="dispatch-icon-box">${ICONS.codebuddy}${badge(workersDone)}</span>
+        <span class="dispatch-label">Started worker</span>
+        <span class="dispatch-target">qa-check ${ICONS.arrowUR}</span>
+        <span class="dispatch-time">CodeBuddy Free</span>
+      </div>
+
+      ${workersDone ? `
+        <div class="tool-row"><span class="tool-icon">${ICONS.terminal}</span><span class="tool-verb">Ran</span><span class="tool-arg">pnpm test mobile-layout booking-modal</span><span class="stat-muted">27 passed</span></div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.edit}</span><span class="tool-verb">Edited</span><span class="tool-arg">src/components/BookingModal.tsx</span><span class="tool-stat-diff"><span class="stat-add">+18</span><span class="stat-del">-11</span></span></div>
+        <div class="msg-assistant">${approved ? '已收到你的批准，正在合并 3 个分支并触发 <strong>geniotekdev.com</strong> 预发布构建。' : '3 个 Worker 全部通过测试，已在右侧打开 <strong>Diff Review</strong> 与 <strong>Needs you</strong> 拍板卡片。'}</div>
+      ` : `<div class="working-row"><span class="working-ring"></span><span>3 workers running in parallel...</span></div>`}
+    `);
+
+    // Center-Right Split Pane: Terminal -> Diff Review (Line 42 inline comment) + Needs You Item Card
+    renderPaneTabs(rightTabbar, [
+      { icon: ICONS.terminal, title: 'Terminal', active: !showDiff, terminal: !showDiff },
+      { icon: ICONS.diff, title: 'Diff Review', active: showDiff, id: 'tabDiffReview' },
+      { icon: ICONS.clock, title: 'Items (1)', active: false }
+    ]);
+
+    if (!showDiff) {
+      setHtmlIfChanged(rightContent, `
+        <div class="terminal-view">
+          <div><span class="term-prompt">orca ~/Projects/geniotek-website</span></div>
+          <div><span class="term-prompt">[fix/mobile-layout] $</span> <span class="term-cmd">pnpm test</span></div>
+          <div style="margin-top:6px;" class="term-dim">&gt; geniotek-website@2.4.0 test</div>
+          <div class="term-dim">&gt; playwright test mobile-layout booking-modal</div>
+          <div style="margin-top:8px;" class="term-amber">▲ Next.js 16.2.1 (Turbopack)</div>
+          <div class="term-dim">- Local: http://localhost:3000</div>
+          <div class="term-green">✓ Ready in 684ms</div>
+          <div style="margin-top:8px;" class="term-green">✓ mobile-layout.spec.ts (14 passed)</div>
+          <div class="term-green">✓ booking-tyme-embed.spec.ts (13 passed)</div>
+          <div style="margin-top:6px;" class="term-cmd">27 passed <span class="term-dim">(1.4s)</span></div>
+        </div>
+      `);
+    } else {
+      setHtmlIfChanged(rightContent, `
+        <div class="pane-vstack">
+          <div class="pane-vstack-top">
+            <div class="editor-meta">
+              <span>src/components/BookingModal.tsx</span>
+              <span class="tool-stat-diff"><span class="stat-add">+18</span><span class="stat-del">-11</span></span>
+            </div>
+            <div class="code-lines" style="padding:5px 0;font-size:11px;">
+              <div class="code-line" style="white-space:nowrap;"><span class="ln">39</span><span class="code-text">export function BookingModal({ open }: Props) {</span></div>
+              <div class="code-line diff-del" style="white-space:nowrap;"><span class="ln">40</span><span class="code-text">-  const url = "https://calendly.com/geniotek";</span></div>
+              <div class="code-line diff-add" style="white-space:nowrap;"><span class="ln">41</span><span class="code-text">+  const url = "https://tymeslot.com/geniotek";</span></div>
+              <div class="code-line diff-add highlight-line" id="diffLine42" style="white-space:nowrap;"><span class="ln">42</span><span class="code-text">+  return &lt;iframe src={url} className="h-[82dvh]" /&gt;;</span></div>
+              ${commentPosted ? `
+              <div class="inline-comment">
+                <div class="inline-comment-hdr">
+                  <span style="color:#e5e5e5;font-weight:500;">Line 42 · Review comment</span>
+                  <span>sent to qa-check</span>
+                </div>
+                <div class="inline-comment-body">移动端弹窗高度用 dvh，避免 iOS Safari 底部地址栏遮挡提交按钮。</div>
+                <div class="inline-comment-reply">${ICONS.checkCircle}<span>Worker 已采纳 · h-[82dvh] 已验证通过 (27 passed)</span></div>
+              </div>` : ''}
+            </div>
+          </div>
+
+          <div class="pane-vstack-bottom">
+            <div class="editor-meta">
+              <span>Items · Waiting for decision</span>
+              <span style="color:${approved ? '#86efac' : '#facc15'};">${approved ? 'Approved' : 'Needs you'}</span>
+            </div>
+            <div class="items-panel">
+              ${showItems ? `
+              <div class="item-card">
+                <div class="item-top">
+                  <span class="item-badge ${approved ? 'approved' : ''}">
+                    <span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>
+                    ${approved ? 'Approved · Deploying' : 'Needs you'}
+                  </span>
+                  <span style="font-family:var(--font-mono);font-size:10.5px;color:#8a8a8a;">item #42</span>
+                </div>
+                <div class="item-title">Tyme 替换 Calendly：验收与预发布确认</div>
+                <div class="item-meta">3 个并行 Worktree 全部绿灯，Line 42 批注已修复，可合并至 main 并发布预演环境。</div>
+                <div class="item-checks">
+                  <span class="item-check-chip">${ICONS.checkCircle} mobile-fix</span>
+                  <span class="item-check-chip">${ICONS.checkCircle} hero-refactor</span>
+                  <span class="item-check-chip">${ICONS.checkCircle} qa-check (27)</span>
+                </div>
+                <div class="item-actions">
+                  <button type="button" class="btn-orca-primary ${approved ? 'done' : ''}" id="btnApproveMerge">
+                    ${approved ? `${ICONS.checkCircle} 已批准合并并部署` : '批准合并并部署'}
+                  </button>
+                  <button type="button" class="btn-orca-ghost" tabindex="-1">先看预发布</button>
+                </div>
+              </div>` : `
+              <div style="font-size:12px;color:#8a8a8a;padding:12px 4px;">Waiting for inline diff review to finish...</div>`}
+            </div>
+          </div>
+        </div>
+      `);
+
+      const approveBtn = document.getElementById('btnApproveMerge');
+      if (approveBtn) {
+        approveBtn.onclick = () => {
+          state.manualApproved = true;
+          renderTab2(0.88, state);
+        };
+      }
+    }
+
+    renderFileTree('geniotek-website', [
+      { dir: true, name: '.github' },
+      { dir: true, name: 'src' },
+      { indent: 1, dir: true, name: 'app' },
+      { indent: 1, dir: true, name: 'components' },
+      { indent: 2, name: 'BookingModal.tsx', active: true, modified: true },
+      { indent: 2, name: 'HeroSection.tsx', modified: true },
+      { indent: 1, dir: true, name: 'styles' },
+      { dir: true, name: 'tests' },
+      { indent: 1, name: 'mobile-layout.spec.ts' },
+      { name: 'next.config.ts' },
+      { name: 'package.json' }
+    ]);
+
+    // Cursor choreography handled smoothly in updateContinuousEffects
+  }
+
+  // Tab 3: 跨 Bot 邮箱协作 (Copy desk [Antigravity] <-> Webby [Codex])
+  function renderTab3(p, state) {
+    const mailSent = p >= 0.16;
+    const webbyWorking = p >= 0.28;
+    const webbyReplied = p >= 0.58;
+    const copyWokeUp = p >= 0.70;
+
+    renderSidebar({
+      activeWt: 'copy-desk',
+      tab: 2,
+      extraCopyChat: false,
+      spawnBrokenLink: false,
+      workersDone: true
+    });
+
+    setModelLabel('Gemini 3.1 Pro');
+    setComposerText('', false);
+    iphoneDock.classList.remove('slid-out');
+    iosNotif.classList.remove('visible');
+
+    // Mailbox floating bridge + flying packet animation
+    mailboxBridge.classList.add('visible');
+    if (p >= 0.18 && p < 0.40) {
+      mailPacket.classList.remove('fly-left');
+      mailPacket.classList.add('fly-right');
+    } else if (p >= 0.58 && p < 0.78) {
+      mailPacket.classList.remove('fly-right');
+      mailPacket.classList.add('fly-left');
+    } else {
+      mailPacket.classList.remove('fly-right', 'fly-left');
+    }
+
+    renderPaneTabs(centerTabbar, [
+      { icon: ICONS.antigravity, title: 'Copy desk · 官网 V4 审校', active: true },
+      { icon: ICONS.antigravity, title: '规范记忆', active: false }
+    ]);
+
+    setHtmlIfChanged(centerStream, `
+      <div class="msg-user-wrap"><div class="msg-user">审校官网 V4 文案，顺便问一下 Webby 现在线上 5 个核心页的 NDA 链接和案例写法有没有偏差。</div></div>
+      <div class="elapsed-row">${copyWokeUp ? 'Worked for 19s' : 'Waiting on bot:Webby'} ${ICONS.chevRight}</div>
+      <div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Read</span><span class="tool-arg">MEMORY.md · memory/copy-standard.md</span></div>
+      ${mailSent ? `
+      <div class="tool-row"><span class="tool-icon">${ICONS.terminal}</span><span class="tool-verb">Ran</span><span class="tool-arg">orca orchestration send --to bot:Webby --type question</span></div>
+      <div class="dispatch-card ${!copyWokeUp ? 'highlight-ring' : ''}" id="mailCardSent">
+        <span class="dispatch-icon-box">${ICONS.codex}<span class="dispatch-badge">${copyWokeUp ? ICONS.checkCircle : '<span class="spinner-amber-sm"></span>'}</span></span>
+        <span class="dispatch-label">${copyWokeUp ? 'Reply from' : 'Mail to'}</span>
+        <span class="dispatch-target">bot:Webby ${ICONS.arrowUR}</span>
+        <span class="dispatch-time">${copyWokeUp ? 'replied' : 'waiting'}</span>
+      </div>` : ''}
+      ${copyWokeUp ? `
+      <div class="msg-assistant">
+        收到 <strong>Webby</strong> 异步回信并原地唤醒，自动对照 <code>MEMORY.md</code> 揪出 V4 两处偏差：
+        <ul class="msg-bullets">
+          <li><strong>偏差 1（路由过期）</strong>：<code>/sourcing</code> 页按钮仍指向 <code>/nda-sign</code> → 应统一改回 <code>/nda</code></li>
+          <li><strong>偏差 2（案例空泛）</strong>：案例副标题偏虚 → 改为「<strong>驻厂 DFM 评审 + 首件全检 48h 出报告</strong>」</li>
+        </ul>
+      </div>` : `<div class="working-row"><span class="working-ring"></span><span>Suspended in SQLite mailbox, waking on reply...</span></div>`}
+    `);
+
+    // Center-Right Split Pane: Webby (Codex) real live chat pane!
+    renderPaneTabs(rightTabbar, [
+      { icon: ICONS.codex, title: 'Webby · 官网主控 (Codex)', active: true },
+      { icon: ICONS.mail, title: 'Mailbox', active: false }
+    ]);
+
+    setHtmlIfChanged(rightContent, `
+      <div class="chat-scroll" style="padding:14px 15px 8px;">
+        ${webbyWorking ? `
+        <div class="dispatch-card" id="webbyMailIn">
+          <span class="dispatch-icon-box">${ICONS.antigravity}</span>
+          <span class="dispatch-label">Question from</span>
+          <span class="dispatch-target">bot:Copy desk ${ICONS.arrowUR}</span>
+          <span class="dispatch-time">3:14 PM</span>
+        </div>
+        <div class="elapsed-row">${webbyReplied ? 'Worked for 6s' : 'Working for 3s'} ${ICONS.chevRight}</div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Read</span><span class="tool-arg">memory/copy-standard.md</span></div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.terminal}</span><span class="tool-verb">Ran 2 commands</span><span class="tool-arg">rg -n "nda|case-study" src/app</span></div>
+        ${webbyReplied ? `
+        <div class="msg-assistant">
+          已扫描 5 个核心页（<code>sourcing / cnc / injection / pcb / nda</code>）：
+          <ul class="msg-bullets">
+            <li><code>src/app/sourcing/page.tsx:88</code> 仍残留旧链接 <code>/nda-sign</code></li>
+            <li><code>CaseStudies.tsx:24</code> 副标题未写具体工程交付动作</li>
+          </ul>
+        </div>
+        <div class="tool-row"><span class="tool-icon">${ICONS.mail}</span><span class="tool-verb">Replied</span><span class="tool-arg">orca orchestration reply --id msg_94a2</span><span class="stat-add">delivered</span></div>
+        ` : `<div class="working-row"><span class="working-ring"></span><span>Auditing 5 production routes...</span></div>`}
+        ` : `<div style="font-size:12px;color:#858585;padding:12px 4px;">Webby (Codex) · idle, listening on Persistent Mailbox...</div>`}
+      </div>
+      <div class="composer-wrap" style="padding:6px 14px 12px;">
+        <div class="composer">
+          <div class="composer-input"><span class="composer-placeholder">Ask anything, @ to mention files, / for commands</span></div>
+          <div class="composer-bar">
+            <div class="composer-left">
+              <span class="icon-btn" style="width:22px;height:22px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5v14"/></svg></span>
+              <span class="full-access">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
+                <span>Full access</span>
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <div class="composer-right">
+              <span class="model-select">GPT-6 Astra <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+              <span class="icon-btn" style="width:22px;height:22px;color:#8e8e8e;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></span>
+              <span class="composer-send"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect width="14" height="14" x="5" y="5" rx="2.5"/></svg></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+
+    renderFileTree('geniotek-website', [
+      { dir: true, name: 'src/app' },
+      { indent: 1, name: 'sourcing/page.tsx', active: true, modified: webbyReplied },
+      { indent: 1, name: 'cnc/page.tsx' },
+      { indent: 1, name: 'injection/page.tsx' },
+      { indent: 1, name: 'pcb/page.tsx' },
+      { indent: 1, name: 'nda/page.tsx' },
+      { dir: true, name: 'components' },
+      { indent: 1, name: 'CaseStudies.tsx', modified: webbyReplied },
+      { name: 'copy-standard.md' },
+      { name: 'package.json' }
+    ]);
+
+    // Cursor choreography handled smoothly in updateContinuousEffects
+  }
+
+  // Tab 4: 定时自动化与手机审批 (Automations + Slide-out iPhone)
+  function renderTab4(p, state) {
+    const changelogWritten = p >= 0.22;
+    const phoneSlidOut = p >= 0.38;
+    const notifShown = p >= 0.48;
+    const mobileApproved = state.manualMobileApproved || p >= 0.74;
+
+    renderSidebar({
+      activeWt: mobileApproved ? 'broken-link' : 'changelog',
+      tab: 3,
+      extraCopyChat: false,
+      spawnBrokenLink: mobileApproved,
+      workersDone: true
+    });
+
+    setModelLabel('Gemini 3.1 Pro');
+    setComposerText('', false);
+    mailboxBridge.classList.remove('visible');
+
+    // Slide out dark iPhone companion app cleanly
+    iphoneDock.classList.toggle('slid-out', phoneSlidOut);
+    iosNotif.classList.toggle('visible', notifShown);
+    iosApproveBtn.classList.toggle('dispatched', mobileApproved);
+    setHtmlIfChanged(iosApproveBtn, mobileApproved
+      ? `${ICONS.checkCircle}<span>已派发 fix/broken-link</span>`
+      : `<span>立即派 Worker 修复</span>`);
+    iosWorkerCard.style.opacity = mobileApproved ? '1' : '0.45';
+    iosWorkerDot.className = mobileApproved ? 'spinner-amber-sm' : 'dot-muted';
+    iosWorkerState.textContent = mobileApproved ? 'working' : 'standby';
+    iosWorkerState.style.color = mobileApproved ? '#eab308' : '#8a8a8a';
+
+    renderPaneTabs(centerTabbar, [
+      { icon: ICONS.clock, title: 'Bubble · 自动更新日志', active: true },
+      { icon: ICONS.codex, title: '官网巡检', active: false }
+    ]);
+
+    setHtmlIfChanged(centerStream, `
+      <div class="dispatch-card">
+        <span class="dispatch-icon-box">${ICONS.clock}</span>
+        <span class="dispatch-label">Cron 10:00 AM</span>
+        <span class="dispatch-target">geniotekdev.com 发布自动写日志</span>
+        <span class="dispatch-time">Bubble</span>
+      </div>
+      <div class="elapsed-row">Worked for 9s ${ICONS.chevRight}</div>
+      <div class="tool-row"><span class="tool-icon">${ICONS.terminal}</span><span class="tool-verb">Ran</span><span class="tool-arg">gh release list -R Geniotek-Software/geniotek-website -L 3</span></div>
+      ${changelogWritten ? `
+      <div class="tool-row"><span class="tool-icon">${ICONS.file}</span><span class="tool-verb">Read</span><span class="tool-arg">releases/v2.4.0.md</span></div>
+      <div class="tool-row"><span class="tool-icon">${ICONS.edit}</span><span class="tool-verb">Edited</span><span class="tool-arg">CHANGELOG.md</span><span class="tool-stat-diff"><span class="stat-add">+18</span><span class="stat-del">-0</span></span></div>
+      <div class="tool-row"><span class="tool-icon">${ICONS.terminal}</span><span class="tool-verb">Ran</span><span class="tool-arg">git commit -m "docs: v2.4.0" &amp;&amp; git push</span><span class="stat-add">pushed</span></div>
+      <div class="msg-assistant">已自动生成 <strong>v2.4.0</strong> 更新日志并同步写入 <code>geniotek-website-changelog</code> 私有仓库。</div>
+      ` : `<div class="working-row"><span class="working-ring"></span><span>Checking latest release diff...</span></div>`}
+
+      ${mobileApproved ? `
+      <div class="dispatch-card highlight-ring" style="margin-top:4px;">
+        <span class="dispatch-icon-box">${ICONS.codex}<span class="dispatch-badge"><span class="spinner-amber-sm"></span></span></span>
+        <span class="dispatch-label">Mobile approved</span>
+        <span class="dispatch-target">fix/broken-link ${ICONS.arrowUR}</span>
+        <span class="dispatch-time">10:02 AM</span>
+      </div>
+      <div class="working-row"><span class="working-ring"></span><span>Working... replacing /nda-sign → /nda in src/app/sourcing/page.tsx</span></div>
+      ` : ''}
+    `);
+
+    renderPaneTabs(rightTabbar, [
+      { icon: ICONS.terminal, title: 'Automations Log', active: false },
+      { icon: ICONS.file, title: 'CHANGELOG.md', active: true }
+    ]);
+
+    setHtmlIfChanged(rightContent, `
+      <div class="pane-vstack">
+        <div class="pane-vstack-top" style="flex:0.86;">
+          <div class="terminal-view" style="padding:10px 12px;font-size:11.5px;">
+            <div><span class="term-prompt">orca ~/bots/Bubble [cron] $</span> <span class="term-cmd">automations run release-log</span></div>
+            <div class="term-dim">[10:00:01] Detected deploy geniotekdev.com@v2.4.0</div>
+            <div class="term-green">[10:00:06] ✓ Updated CHANGELOG.md (+18 -0)</div>
+            <div class="term-green">[10:00:09] ✓ Pushed to geniotek-website-changelog</div>
+            ${mobileApproved ? `<div class="term-amber" style="margin-top:4px;">[10:02:14] ⚡ iPhone approval → spawned fix/broken-link</div>` : ''}
+          </div>
+        </div>
+        <div class="pane-vstack-bottom" style="flex:1.14;">
+          <div class="editor-meta">
+            <span>geniotek-website-changelog/CHANGELOG.md</span>
+            <span class="stat-add">+18 -0</span>
+          </div>
+          <div class="code-lines" style="padding:6px 0;">
+            <div class="code-line"><span class="ln">1</span><span class="code-text md-h"># Changelog — geniotekdev.com</span></div>
+            <div class="code-line diff-add"><span class="ln">2</span><span class="code-text">+ ## [v2.4.0] - 2026-12-03</span></div>
+            <div class="code-line diff-add"><span class="ln">3</span><span class="code-text">+ - Replace Calendly with Tyme booking modal (dvh)</span></div>
+            <div class="code-line diff-add"><span class="ln">4</span><span class="code-text">+ - Refresh Manufacturing Sourcing hero &amp; /nda CTA</span></div>
+            <div class="code-line diff-add"><span class="ln">5</span><span class="code-text">+ - Mobile layout fixes verified (27/27 Playwright)</span></div>
+            <div class="code-line"><span class="ln">6</span><span class="code-text"></span></div>
+            <div class="code-line"><span class="ln">7</span><span class="code-text md-k">## [v2.3.1] - 2026-12-01</span></div>
+            <div class="code-line"><span class="ln">8</span><span class="code-text md-k">- Initial automated release changelog pipeline</span></div>
+          </div>
+        </div>
+      </div>
+    `);
+
+    renderFileTree('Bubble', [
+      { dir: true, name: 'releases' },
+      { indent: 1, name: 'v2.4.0.md', modified: changelogWritten },
+      { indent: 1, name: 'v2.3.1.md' },
+      { name: 'CHANGELOG.md', active: true, modified: changelogWritten },
+      { dir: true, name: 'memory' },
+      { indent: 1, name: 'website-changelog.md' },
+      { name: 'SOUL.md' },
+      { name: 'MEMORY.md' }
+    ]);
+
+    // Cursor choreography handled smoothly in updateContinuousEffects
+  }
+
+  const RENDERERS = [renderTab1, renderTab2, renderTab3, renderTab4];
+
+  // ── Playback Engine & Continuous Progress Bar ──────────────────────────
+  const state = {
+    tab: 0,
+    elapsed: 0,
+    paused: false,
+    lastFrame: performance.now(),
+    lastRenderKey: '',
+    lastCue: '',
+    manualApproved: false,
+    manualMobileApproved: false
+  };
+
+  function updateProgressBar() {
+    const barRect = tablist.getBoundingClientRect();
+    const activeBtn = tabBtns[state.tab];
+    if (!barRect.width || !activeBtn) return;
+    const btnRect = activeBtn.getBoundingClientRect();
+    const relLeft = btnRect.left - barRect.left;
+    const frac = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const scaleX = (relLeft + btnRect.width * frac) / barRect.width;
+    progressFill.style.transform = `scaleX(${Math.min(1, Math.max(0, scaleX))})`;
+  }
+
+  function getDiscreteRenderKey(tab, p, state) {
+    if (tab === 0) {
+      return `0:${p >= 0.08 ? 1 : 0}${p >= 0.11 ? 1 : 0}${p >= 0.16 ? 1 : 0}${p >= 0.24 ? 1 : 0}${p >= 0.42 ? 1 : 0}${p >= 0.64 ? 1 : 0}${p >= 0.72 ? 1 : 0}${p >= 0.78 ? 1 : 0}`;
+    }
+    if (tab === 1) {
+      return `1:${p >= 0.30 ? 1 : 0}${p >= 0.34 ? 1 : 0}${p >= 0.52 ? 1 : 0}${p >= 0.62 ? 1 : 0}${state.manualApproved || p >= 0.82 ? 1 : 0}`;
+    }
+    if (tab === 2) {
+      return `2:${p >= 0.16 ? 1 : 0}${p >= 0.28 ? 1 : 0}${p >= 0.58 ? 1 : 0}${p >= 0.70 ? 1 : 0}`;
+    }
+    return `3:${p >= 0.22 ? 1 : 0}${state.manualMobileApproved || p >= 0.74 ? 1 : 0}`;
+  }
+
+  function updateContinuousEffects(tab, p, state) {
+    if (tab === 0) {
+      const isNewChat = p >= 0.42;
+      const isTypingNotes = p >= 0.48 && p < 0.64;
+      if (isNewChat) {
+        const typedNote = 'Manufacturing Sourcing 首屏：48h 工程预审、先签 NDA 再看图、全链路驻厂质检';
+        const typedLen = isTypingNotes ? Math.floor(((p - 0.48) / 0.16) * typedNote.length) : 0;
+        setComposerText(isTypingNotes ? typedNote.slice(0, typedLen) : '', isTypingNotes);
+      } else {
+        setComposerText('', false);
+      }
+      if (p >= 0.34 && p < 0.44 && state.lastCue !== 't1-newchat') {
+        state.lastCue = 't1-newchat';
+        moveCursorTo('#btnNewChat', true);
+      } else if (p >= 0.56 && p < 0.66 && state.lastCue !== 't1-send') {
+        state.lastCue = 't1-send';
+        moveCursorTo('#centerSendBtn', true);
+      } else if (p >= 0.80 && state.lastCue !== 't1-mem') {
+        state.lastCue = 't1-mem';
+        moveCursorTo('#wtCopyDesk', false);
+      }
+    } else if (tab === 1) {
+      if (p >= 0.44 && p < 0.56 && state.lastCue !== 't2-line42') {
+        state.lastCue = 't2-line42';
+        moveCursorTo('#diffLine42', true);
+      } else if (p >= 0.74 && p < 0.88 && state.lastCue !== 't2-approve') {
+        state.lastCue = 't2-approve';
+        moveCursorTo('#btnApproveMerge', true);
+      }
+    } else if (tab === 2) {
+      mailboxBridge.classList.add('visible');
+      if (p >= 0.18 && p < 0.40) {
+        mailPacket.classList.remove('fly-left');
+        mailPacket.classList.add('fly-right');
+      } else if (p >= 0.58 && p < 0.78) {
+        mailPacket.classList.remove('fly-right');
+        mailPacket.classList.add('fly-left');
+      } else {
+        mailPacket.classList.remove('fly-right', 'fly-left');
+      }
+      if (p >= 0.22 && p < 0.36 && state.lastCue !== 't3-mail') {
+        state.lastCue = 't3-mail';
+        moveCursorTo('#mailCardSent', false);
+      } else if (p >= 0.56 && p < 0.72 && state.lastCue !== 't3-webby') {
+        state.lastCue = 't3-webby';
+        moveCursorTo('#webbyMailIn', false);
+      }
+    } else if (tab === 3) {
+      iphoneDock.classList.toggle('slid-out', p >= 0.38);
+      iosNotif.classList.toggle('visible', p >= 0.48);
+      if (p >= 0.64 && p < 0.78 && state.lastCue !== 't4-ios-click') {
+        state.lastCue = 't4-ios-click';
+        moveCursorTo('#iosApproveBtn', true);
+      } else if (p >= 0.82 && state.lastCue !== 't4-wt') {
+        state.lastCue = 't4-wt';
+        moveCursorTo('#wtBrokenLink', false);
+      }
+    }
+  }
+
+  function renderCurrent(force = false) {
+    const p = Math.min(1, Math.max(0, state.elapsed / TAB_DURATION));
+    const key = getDiscreteRenderKey(state.tab, p, state);
+    if (force || key !== state.lastRenderKey) {
+      state.lastRenderKey = key;
+      RENDERERS[state.tab](p, state);
+    }
+    updateContinuousEffects(state.tab, p, state);
+    updateProgressBar();
+  }
+
+  function goToTab(index, seekFrac = 0) {
+    state.tab = ((index % 4) + 4) % 4;
+    state.elapsed = Math.max(0, Math.min(1, seekFrac)) * TAB_DURATION;
+    state.lastRenderKey = '';
+    state.lastCue = '';
+    state.manualApproved = false;
+    state.manualMobileApproved = false;
+    tabBtns.forEach((b, i) => b.setAttribute('aria-selected', i === state.tab ? 'true' : 'false'));
+    renderCurrent(true);
+  }
+
+  function setPaused(val) {
+    state.paused = val;
+    playDot.classList.toggle('paused', val);
+    playStateLabel.textContent = val ? '已暂停' : '播放中';
+  }
+
+  function tick(now) {
+    const dt = Math.max(0, Math.min(50, now - state.lastFrame));
+    state.lastFrame = now;
+    if (!state.paused) {
+      state.elapsed += dt;
+      if (state.elapsed >= TAB_DURATION) {
+        goToTab(state.tab + 1, 0);
+      } else {
+        renderCurrent(false);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ── Event Listeners ────────────────────────────────────────────────────
+  tabBtns.forEach((btn, idx) => {
+    btn.addEventListener('click', () => goToTab(idx, 0));
+  });
+
+  iosApproveBtn.addEventListener('click', () => {
+    state.manualMobileApproved = true;
+    renderCurrent(true);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      setPaused(!state.paused);
+    } else if (e.key >= '1' && e.key <= '4') {
+      goToTab(parseInt(e.key, 10) - 1, 0);
+    } else if (e.key === 'ArrowRight') {
+      goToTab(state.tab + 1, 0);
+    } else if (e.key === 'ArrowLeft') {
+      goToTab(state.tab - 1, 0);
+    } else if (e.key === 'r' || e.key === 'R') {
+      goToTab(state.tab, 0);
+      setPaused(false);
+    } else if (e.key === 'h' || e.key === 'H') {
+      speakerBar.classList.toggle('hidden');
+    }
+  });
+
+  window.addEventListener('resize', updateProgressBar);
+
+  // Expose lightweight API & URL param hook for deterministic visual QA
+  window.__demo = { goToTab, setPaused, moveCursorTo };
+
+  const params = new URLSearchParams(window.location.search);
+  const initTab = params.has('tab') ? parseInt(params.get('tab'), 10) : 0;
+  const initSeek = params.has('seek') ? parseFloat(params.get('seek')) : 0;
+  const initPaused = params.get('paused') === '1';
+  const initHideBar = params.get('hidebar') === '1';
+  if (initHideBar) speakerBar.classList.add('hidden');
+
+  goToTab(isNaN(initTab) ? 0 : initTab, isNaN(initSeek) ? 0 : initSeek);
+  if (initPaused) setPaused(true);
+
+  // If seeking directly into a frame during QA, place the cursor visibly on a realistic target after layout transitions settle
+  if (initSeek > 0) {
+    setTimeout(() => {
+      const targets = ['#wtCopyDesk', '#btnApproveMerge', '#mailCardSent', '#iosApproveBtn'];
+      moveCursorTo(targets[state.tab] || '#wtCopyDesk', false);
+    }, 820);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

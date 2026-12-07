@@ -1,0 +1,2462 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orca &amp; Orca Bot — 从单点用 AI 到多 Agent 自动协作</title>
+  <style>
+    :root {
+      --bg-stage: #08090b;
+      --bg-canvas: #0d0e11;
+      --bg-panel: #15171c;
+      --bg-elevated: #1c1f26;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --text-primary: #f5f6f8;
+      --text-secondary: #b4b9c4;
+      --text-muted: #787f8d;
+      --amber: #f5d599;
+      --amber-soft: rgba(245, 213, 153, 0.12);
+      --amber-border: rgba(245, 213, 153, 0.32);
+      --mint: #9ee29b;
+      --mint-soft: rgba(158, 226, 155, 0.12);
+      --mint-border: rgba(158, 226, 155, 0.30);
+      --coral: #f28b82;
+      --coral-soft: rgba(242, 139, 130, 0.12);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", "Segoe UI", sans-serif;
+      --font-mono: "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+      --slide-w: 1440px;
+      --slide-h: 810px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-stage);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Top hairline progress bar */
+    .top-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.06);
+      z-index: 200;
+    }
+    .top-progress-fill {
+      height: 100%;
+      width: 8.33%;
+      background: linear-gradient(90deg, var(--amber), var(--mint));
+      transition: width 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Scaled 16:9 Stage Wrapper */
+    .stage-viewport {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255, 255, 255, 0.025), transparent 70%),
+        var(--bg-stage);
+    }
+
+    .deck-scaler {
+      position: relative;
+      width: var(--slide-w);
+      height: var(--slide-h);
+      transform-origin: center center;
+      flex-shrink: 0;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: var(--slide-w);
+      height: var(--slide-h);
+      background: var(--bg-canvas);
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: 0 40px 120px rgba(0, 0, 0, 0.85);
+      overflow: hidden;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.992);
+      transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.34s;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    /* Common Header & Footer inside every content slide */
+    .slide-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      padding: 46px 64px 40px;
+      display: flex;
+      flex-direction: column;
+      z-index: 2;
+    }
+
+    .slide-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin-bottom: 10px;
+    }
+    .slide-kicker .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .slide-kicker.mint { color: var(--mint); }
+    .slide-kicker.mint .dot { background: var(--mint); box-shadow: 0 0 10px var(--mint); }
+
+    .slide-h2 {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.18;
+      color: var(--text-primary);
+      margin-bottom: 10px;
+    }
+    .slide-sub {
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      max-width: 960px;
+    }
+
+    .slide-footer {
+      margin-top: auto;
+      padding-top: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .accent-amber { color: var(--amber); }
+    .accent-mint { color: var(--mint); }
+
+    /* Seamless image edge blend helper */
+    .art-blend {
+      position: relative;
+      overflow: hidden;
+      border-radius: 14px;
+    }
+    .art-blend img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .art-blend::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      box-shadow: inset 0 0 36px 14px var(--bg-canvas);
+      border-radius: 14px;
+    }
+
+    /* Glass Cards */
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,0.032), rgba(255,255,255,0.014));
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .card-amber {
+      border-color: var(--amber-border);
+      background: linear-gradient(180deg, rgba(245,213,153,0.065), rgba(255,255,255,0.015));
+    }
+    .card-mint {
+      border-color: var(--mint-border);
+      background: linear-gradient(180deg, rgba(158,226,155,0.065), rgba(255,255,255,0.015));
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-secondary);
+    }
+    .pill.amber { border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber); }
+    .pill.mint { border-color: var(--mint-border); background: var(--mint-soft); color: var(--mint); }
+    .pill.coral { border-color: rgba(242,139,130,0.35); background: var(--coral-soft); color: var(--coral); }
+
+    /* ============================================================
+       SLIDE 1: COVER
+    ============================================================ */
+    .s1-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: right center;
+      z-index: 0;
+    }
+    .s1-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(13,14,17,0.96) 0%, rgba(13,14,17,0.88) 42%, rgba(13,14,17,0.25) 75%, rgba(13,14,17,0.05) 100%);
+      z-index: 1;
+    }
+    .s1-body {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      padding: 72px 76px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      max-width: 840px;
+    }
+    .s1-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.04em;
+    }
+    .s1-logo-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(245,213,153,0.22), rgba(158,226,155,0.16));
+      border: 1px solid var(--amber-border);
+      display: grid;
+      place-items: center;
+      color: var(--amber);
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .s1-title {
+      font-size: 48px;
+      font-weight: 750;
+      line-height: 1.24;
+      letter-spacing: -0.025em;
+      margin: 18px 0 22px;
+    }
+    .s1-title em {
+      font-style: normal;
+      white-space: nowrap;
+      background: linear-gradient(90deg, var(--amber), #fff0cf);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .s1-subtitle {
+      font-size: 22px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 620px;
+    }
+    .s1-meta {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* ============================================================
+       SLIDE 2: WHY ORCA & WHO IT FITS (TWO-COLUMN EXECUTIVE LAYOUT)
+    ============================================================ */
+    .s2-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      flex: 1;
+      margin-top: 22px;
+      align-items: stretch;
+    }
+    .s2-col {
+      padding: 24px 26px;
+      border-radius: 16px;
+      border: 1px solid var(--border-subtle);
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.012));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .s2-col.why {
+      border-color: rgba(245,213,153,0.22);
+      background: linear-gradient(160deg, rgba(245,213,153,0.055), rgba(255,255,255,0.012) 48%);
+    }
+    .s2-col.who {
+      border-color: rgba(158,226,155,0.22);
+      background: linear-gradient(160deg, rgba(158,226,155,0.05), rgba(255,255,255,0.012) 48%);
+    }
+    .s2-col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .s2-col-title {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .s2-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      justify-content: space-between;
+    }
+    .s2-item {
+      display: flex;
+      gap: 16px;
+      align-items: flex-start;
+      padding: 18px 20px;
+      border-radius: 12px;
+      background: rgba(15, 17, 21, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      flex: 1;
+    }
+    .s2-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .s2-num.mint {
+      background: var(--mint-soft);
+      border-color: var(--mint-border);
+      color: var(--mint);
+    }
+    .s2-item h3 { font-size: 18px; font-weight: 680; margin-bottom: 6px; color: var(--text-primary); }
+    .s2-item p { font-size: 14.5px; color: var(--text-secondary); line-height: 1.56; }
+
+    /* ============================================================
+       SLIDE 3: ARCHITECTURE (ORCHESTRATOR vs HARNESSES)
+    ============================================================ */
+    .s3-grid {
+      display: grid;
+      grid-template-columns: 0.92fr 1.25fr;
+      gap: 38px;
+      align-items: center;
+      flex: 1;
+      margin-top: 20px;
+    }
+    .s3-tiers {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .s3-tier {
+      padding: 20px 22px;
+      border-radius: 13px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255,255,255,0.024);
+      position: relative;
+    }
+    .s3-tier.top {
+      border-color: var(--amber-border);
+      background: linear-gradient(135deg, rgba(245,213,153,0.09), rgba(255,255,255,0.015));
+    }
+    .s3-tier.mid {
+      border-color: var(--mint-border);
+      background: linear-gradient(135deg, rgba(158,226,155,0.07), rgba(255,255,255,0.015));
+    }
+    .s3-tier-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .s3-tier-title { font-size: 18px; font-weight: 700; }
+    .s3-tier p { font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
+    .s3-art {
+      height: 490px;
+      background: #0b0c0f;
+      border: 1px solid var(--border-subtle);
+    }
+    .s3-art img { object-fit: cover; }
+
+    /* ============================================================
+       SLIDE 4: 3 ENGINEERING PILLARS
+    ============================================================ */
+    .s4-cols {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-top: 22px;
+      flex: 1;
+    }
+    .s4-col {
+      padding: 18px 22px 22px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.025);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .s4-panel-stage {
+      height: 268px;
+      border-radius: 11px;
+      background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.03), transparent 72%), #0b0c0f;
+      border: 1px solid rgba(255,255,255,0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .s4-panel-crop {
+      width: 170px;
+      height: 254px;
+      border-radius: 10px;
+      background-image: url('./images/04-three-pillars.png');
+      background-size: 515px 287px;
+      background-repeat: no-repeat;
+    }
+    .s4-panel-crop.p1 { background-position: -18px -16px; }
+    .s4-panel-crop.p2 { background-position: -172px -16px; }
+    .s4-panel-crop.p3 { background-position: -327px -16px; }
+    .s4-col-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--amber);
+      letter-spacing: 0.04em;
+    }
+    .s4-col h3 { font-size: 20px; font-weight: 700; color: var(--text-primary); }
+    .s4-col .metaphor { font-size: 14.5px; color: var(--text-primary); opacity: 0.92; }
+    .s4-col .benefit { font-size: 13.5px; color: var(--text-secondary); line-height: 1.58; margin-top: 2px; }
+
+    /* ============================================================
+       SLIDE 5: 1:1 INTERACTIVE ORCA BOT HIERARCHY ANATOMY
+    ============================================================ */
+    .s5-anatomy {
+      display: grid;
+      grid-template-columns: 1.56fr 0.84fr;
+      gap: 24px;
+      flex: 1;
+      min-height: 0;
+      margin-top: 16px;
+      align-items: stretch;
+    }
+
+    /* Left: 1:1 Orca Dark Window Mockup */
+    .s5-orca-bezel {
+      border-radius: 13px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #060608;
+      padding: 6px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+      display: flex;
+      min-height: 0;
+    }
+    .s5-orca-win {
+      flex: 1;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #141416;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .s5-win-top {
+      height: 34px;
+      flex-shrink: 0;
+      padding: 0 12px;
+      background: #1c1c1f;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .s5-tl-row { display: flex; align-items: center; gap: 6px; }
+    .s5-tl { width: 10px; height: 10px; border-radius: 50%; display: block; }
+    .s5-win-title { font-size: 12px; font-weight: 650; color: #eceef2; margin-left: 8px; }
+    .s5-focus-pill {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(245, 213, 153, 0.14);
+      border: 1px solid rgba(245, 213, 153, 0.36);
+      color: var(--amber);
+    }
+    .s5-tour-btn {
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      color: #d4d7de;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+    .s5-tour-btn:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
+
+    .s5-win-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 196px 1fr 230px;
+      overflow: hidden;
+    }
+
+    /* Spotlight dimming & glowing ring (pure CSS, zero flicker) */
+    .s5-zone {
+      position: relative;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      transition: opacity 240ms ease, border-color 240ms ease, box-shadow 240ms ease, background 240ms ease;
+    }
+    .s5-orca-win[data-focus] .s5-zone { opacity: 0.36; }
+    .s5-orca-win[data-focus="bot"]    .s5-zone[data-zone="bot"],
+    .s5-orca-win[data-focus="task"]   .s5-zone[data-zone="task"],
+    .s5-orca-win[data-focus="worker"] .s5-zone[data-zone="worker"],
+    .s5-orca-win[data-focus="items"]  .s5-zone[data-zone="items"],
+    .s5-orca-win[data-focus="files"]  .s5-zone[data-zone="files"] {
+      opacity: 1;
+      border-color: rgba(245, 213, 153, 0.78);
+      box-shadow: 0 0 0 1px rgba(245, 213, 153, 0.30), 0 0 22px rgba(245, 213, 153, 0.16);
+      background: rgba(245, 213, 153, 0.06);
+    }
+    .s5-orca-win[data-focus="items"]  .s5-zone[data-zone="items"],
+    .s5-orca-win[data-focus="files"]  .s5-zone[data-zone="files"] {
+      border-color: rgba(158, 226, 155, 0.80);
+      box-shadow: 0 0 0 1px rgba(158, 226, 155, 0.30), 0 0 22px rgba(158, 226, 155, 0.16);
+      background: rgba(158, 226, 155, 0.055);
+    }
+
+    /* Col 1: Sidebar */
+    .s5-sb {
+      background: #232326;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow: hidden;
+    }
+    .s5-sb-sec {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #8a8f9b;
+      padding: 2px 6px;
+      text-transform: uppercase;
+    }
+    .s5-sb-bot {
+      padding: 7px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .s5-sb-bot-l { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: #f5f6f8; }
+    .s5-sb-av {
+      width: 20px; height: 20px; border-radius: 5px;
+      background: linear-gradient(135deg, #f5d599, #d99b3e);
+      color: #1a1204; font-size: 10.5px; font-weight: 800;
+      display: grid; place-items: center;
+    }
+    .s5-sb-badge {
+      font-family: var(--font-mono); font-size: 9.5px;
+      padding: 1px 5px; border-radius: 999px;
+      background: rgba(245, 213, 153, 0.18); color: var(--amber);
+    }
+    .s5-sb-group {
+      padding: 5px 6px 6px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .s5-sb-sublabel {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: #7d828f;
+      margin-bottom: 1px;
+    }
+    .s5-sb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      color: #c7ccd6;
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .s5-sb-row.active {
+      background: rgba(255, 255, 255, 0.09);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .s5-sb-dot {
+      width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+      background: #eab308;
+      box-shadow: 0 0 6px rgba(234, 179, 8, 0.7);
+    }
+    .s5-sb-other {
+      margin-top: auto;
+      padding: 6px 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      opacity: 0.45;
+      font-size: 11.5px;
+      color: #a6abb7;
+    }
+
+    /* Col 2: Center Main Task & Worker Dispatch */
+    .s5-center {
+      background: #141416;
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      min-width: 0;
+    }
+    .s5-pane-tab {
+      font-size: 11.5px;
+      color: #d4d7de;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      align-self: flex-start;
+      font-weight: 600;
+    }
+    .s5-user-bubble {
+      padding: 9px 11px;
+      background: #222429;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #f0f2f5;
+    }
+    .s5-dispatch-wrap {
+      padding: 8px 9px;
+      background: #191a1e;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .s5-dispatch-row {
+      padding: 7px 9px;
+      border-radius: 6px;
+      background: #212227;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .s5-dispatch-l { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .s5-dispatch-tag {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--amber);
+      background: rgba(245, 213, 153, 0.12);
+      padding: 1px 6px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    .s5-tool-mini {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #9ca3af;
+      padding: 3px 4px 0;
+    }
+    .s5-composer-mini {
+      margin-top: auto;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: #1c1d21;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      color: #777d8a;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* Col 3: Right Bot Inspector (Items vs Files & Automations) */
+    .s5-right {
+      background: #191a1d;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .s5-rtabs {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 7px;
+      background: #121316;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .s5-rtab {
+      flex: 1;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 4px;
+      border-radius: 5px;
+      color: #8c929f;
+      cursor: pointer;
+    }
+    .s5-rtab.active {
+      background: #25272d;
+      color: #ffffff;
+    }
+    .s5-rpanel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 6px;
+    }
+    .s5-rpanel.hidden { display: none; }
+    .s5-item-sec {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      color: var(--amber);
+    }
+    .s5-needs-card {
+      padding: 9px 10px;
+      border-radius: 7px;
+      background: rgba(245, 213, 153, 0.09);
+      border: 1px solid rgba(245, 213, 153, 0.34);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .s5-needs-title { font-size: 11.5px; font-weight: 700; color: #fff; line-height: 1.35; }
+    .s5-needs-btns { display: flex; gap: 5px; }
+    .s5-nbtn {
+      flex: 1; text-align: center; font-size: 10.5px; font-weight: 650;
+      padding: 4px 6px; border-radius: 5px;
+      background: #2b2d34; color: #e2e5eb;
+    }
+    .s5-nbtn.pri { background: rgba(158, 226, 155, 0.22); border: 1px solid rgba(158, 226, 155, 0.45); color: var(--mint); }
+    .s5-item-mini {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      color: #c2c7d1;
+    }
+    .s5-file-row {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .s5-file-name { font-family: var(--font-mono); font-size: 11px; font-weight: 650; color: #f2f4f8; }
+    .s5-file-desc { font-size: 10.5px; color: #9aa0ad; }
+
+    /* Right: 5 Clickable Layer Callout Cards */
+    .s5-steps {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 9px;
+    }
+    .s5-step-card {
+      padding: 12px 15px;
+      border-radius: 11px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(255, 255, 255, 0.022);
+      cursor: pointer;
+      transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+    }
+    .s5-step-card:hover {
+      border-color: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .s5-step-card.active {
+      border-color: var(--amber-border);
+      background: linear-gradient(135deg, rgba(245, 213, 153, 0.11), rgba(255, 255, 255, 0.025));
+      transform: translateX(-3px);
+    }
+    .s5-step-card.active.mint-step {
+      border-color: var(--mint-border);
+      background: linear-gradient(135deg, rgba(158, 226, 155, 0.10), rgba(255, 255, 255, 0.025));
+    }
+    .s5-step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-secondary);
+    }
+    .s5-step-card.active .s5-step-num {
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+    }
+    .s5-step-card.active.mint-step .s5-step-num {
+      background: var(--mint-soft);
+      border: 1px solid var(--mint-border);
+      color: var(--mint);
+    }
+    .s5-step-card h3 { font-size: 15px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px; }
+    .s5-step-card p { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+
+    /* ============================================================
+       SLIDE 6: REAL WORKFLOW (3 LIVE TRACKS + HUMAN GATE)
+    ============================================================ */
+    .wf-board {
+      display: grid;
+      grid-template-columns: 1.95fr 32px 0.72fr;
+      align-items: stretch;
+      flex: 1;
+      margin-top: 18px;
+      gap: 0;
+    }
+    .wf-tracks {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 13px;
+    }
+    .wf-track {
+      padding: 16px 20px;
+      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      background: linear-gradient(135deg, rgba(255,255,255,0.028), rgba(255,255,255,0.012));
+      display: grid;
+      grid-template-columns: 205px 1fr 195px;
+      gap: 18px;
+      align-items: center;
+      flex: 1;
+    }
+    .wf-track.amber { border-color: rgba(245,213,153,0.24); }
+    .wf-track.mint  { border-color: rgba(158,226,155,0.22); }
+    .wf-track.blue  { border-color: rgba(96,165,250,0.24); }
+
+    .wf-track-left {
+      border-right: 1px solid rgba(255,255,255,0.07);
+      padding-right: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .wf-track-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: var(--amber);
+    }
+    .wf-track-tag.mint { color: var(--mint); }
+    .wf-track-tag.blue { color: #93c5fd; }
+    .wf-track-left h4 {
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.32;
+    }
+    .wf-track-left p {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.42;
+    }
+
+    .wf-track-mid {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .wf-bot-chips {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .wf-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px 4px 6px;
+      border-radius: 8px;
+      background: rgba(15, 17, 22, 0.92);
+      border: 1px solid rgba(255,255,255,0.10);
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--text-primary);
+    }
+    .wf-chip-av {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      display: grid;
+      place-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #111;
+    }
+    .wf-chip-model {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+    .wf-chip-link {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--amber);
+      font-weight: 700;
+    }
+    .wf-track-desc {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.52;
+    }
+
+    .wf-track-out {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(12, 14, 18, 0.85);
+      border: 1px solid rgba(255,255,255,0.07);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .wf-out-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--mint);
+    }
+    .wf-track-out p {
+      font-size: 12.5px;
+      color: var(--text-primary);
+      line-height: 1.45;
+    }
+
+    .wf-arrow-col {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(158,226,155,0.65);
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .wf-col.gate {
+      padding: 18px;
+      border-radius: 14px;
+      border: 1px solid rgba(158,226,155,0.26);
+      background: linear-gradient(180deg, rgba(158,226,155,0.055), rgba(255,255,255,0.015));
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .wf-col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 9px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+    .wf-col-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+    }
+    .wf-gate-card {
+      padding: 13px 14px;
+      border-radius: 10px;
+      background: rgba(15, 17, 22, 0.88);
+      border: 1px solid rgba(158,226,155,0.18);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 5px;
+    }
+    .wf-gate-card h4 { font-size: 15px; font-weight: 700; color: var(--mint); }
+    .wf-gate-card p { font-size: 12.5px; color: var(--text-secondary); line-height: 1.48; }
+
+    .wf-quote-bar {
+      margin-top: 14px;
+      padding: 13px 22px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(245,213,153,0.10), rgba(158,226,155,0.08));
+      border: 1px solid var(--amber-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    /* ============================================================
+       SLIDES 8 & 9: EMBEDDED LIVE INTERACTIVE DEMO STAGE
+    ============================================================ */
+    .demo-slide-inner {
+      width: 100%;
+      height: 100%;
+      padding: 20px 28px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: #0a0a0a;
+    }
+    .demo-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 8px;
+      flex-shrink: 0;
+    }
+    .demo-title-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .demo-title-group h2 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .demo-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .demo-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255,255,255,0.06);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .demo-btn:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.24); }
+    .demo-btn.primary { border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber); }
+
+    .demo-frame-wrap {
+      position: relative;
+      flex: 1;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: #0a0a0a;
+    }
+    .demo-frame-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #0a0a0a;
+    }
+
+    /* ============================================================
+       SLIDE 10: FREE AGENTS TABLE
+    ============================================================ */
+    .s10-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 7px;
+      margin-top: 16px;
+    }
+    .s10-table th {
+      text-align: left;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      padding: 4px 16px 6px;
+    }
+    .s10-table td {
+      padding: 12px 16px;
+      font-size: 14px;
+      background: rgba(255,255,255,0.024);
+      border-top: 1px solid rgba(255,255,255,0.055);
+      border-bottom: 1px solid rgba(255,255,255,0.055);
+      color: var(--text-secondary);
+    }
+    .s10-table td:first-child {
+      border-left: 1px solid rgba(255,255,255,0.055);
+      border-radius: 10px 0 0 10px;
+      color: var(--text-primary);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .s10-table td:last-child {
+      border-right: 1px solid rgba(255,255,255,0.055);
+      border-radius: 0 10px 10px 0;
+    }
+    .s10-notes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 12px;
+    }
+    .s10-note {
+      padding: 14px 18px;
+      border-radius: 11px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      background: rgba(255,255,255,0.02);
+    }
+    .s10-note strong { color: var(--text-primary); }
+
+    /* ============================================================
+       SLIDE 11: SAFETY GUARDRAILS
+    ============================================================ */
+    .s11-art {
+      margin-top: 16px;
+      height: 290px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: #0b0c0f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .s11-art img {
+      width: auto;
+      height: 100%;
+      object-fit: contain;
+      transform: scale(1.22);
+    }
+    .s11-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-top: 22px;
+      flex: 1;
+    }
+    .s11-card {
+      padding: 24px 28px;
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .s11-card h3 { font-size: 21px; font-weight: 700; }
+    .s11-card p { font-size: 14.5px; color: var(--text-secondary); line-height: 1.62; }
+    .s11-rule {
+      margin-top: auto;
+      padding: 11px 14px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.04);
+      font-size: 13.5px;
+      color: var(--text-primary);
+      border-left: 3px solid var(--amber);
+    }
+    .s11-card.mint-accent .s11-rule { border-left-color: var(--mint); }
+
+    /* ============================================================
+       SLIDE 12: 15-MIN ACTION PLAN & CLOSING
+    ============================================================ */
+    .s12-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      margin-top: 28px;
+      flex: 1;
+    }
+    .s12-step {
+      padding: 28px 26px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.032), rgba(255,255,255,0.012));
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s12-step-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .s12-step-num {
+      font-family: var(--font-mono);
+      font-size: 36px;
+      font-weight: 800;
+      color: var(--amber);
+      line-height: 1;
+    }
+    .s12-step h3 { font-size: 21px; font-weight: 700; margin-bottom: 10px; }
+    .s12-step p { font-size: 15px; color: var(--text-secondary); line-height: 1.62; }
+    .s12-code {
+      margin-top: 18px;
+      padding: 10px 14px;
+      border-radius: 9px;
+      background: #0a0b0e;
+      border: 1px solid rgba(255,255,255,0.08);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--mint);
+    }
+    .s12-cta {
+      margin-top: 24px;
+      padding: 22px 30px;
+      border-radius: 14px;
+      border: 1px solid var(--amber-border);
+      background: linear-gradient(90deg, rgba(245,213,153,0.10), rgba(158,226,155,0.08));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s12-cta-left h3 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+    .s12-cta-left p { font-size: 14.5px; color: var(--text-secondary); }
+    .s12-url {
+      font-family: var(--font-mono);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--amber);
+      padding: 10px 20px;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--amber-border);
+    }
+
+    /* ============================================================
+       FLOATING PRESENTER CONTROLS + SPEAKER NOTES + OVERVIEW GRID
+    ============================================================ */
+    .hud-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(18, 20, 24, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+      z-index: 300;
+      transition: opacity 0.25s, transform 0.25s;
+    }
+    .hud-bar.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(14px);
+    }
+    .hud-btn {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-family: var(--font-sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.18s;
+    }
+    .hud-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .hud-btn.active { border-color: var(--amber-border); background: var(--amber-soft); color: var(--amber); }
+    .hud-counter {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+      padding: 0 8px;
+      min-width: 58px;
+      text-align: center;
+    }
+    .hud-sep { width: 1px; height: 16px; background: rgba(255,255,255,0.12); margin: 0 2px; }
+
+    /* Speaker notes drawer */
+    .notes-drawer {
+      position: fixed;
+      left: 50%;
+      bottom: 62px;
+      transform: translateX(-50%) translateY(16px);
+      width: min(960px, calc(100vw - 48px));
+      padding: 16px 22px;
+      border-radius: 14px;
+      background: rgba(15, 17, 21, 0.94);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--amber-border);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.78);
+      z-index: 290;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.22s, transform 0.22s, visibility 0.22s;
+    }
+    .notes-drawer.open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(-50%) translateY(0);
+    }
+    .notes-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--amber);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .notes-text {
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--text-primary);
+    }
+
+    /* Slide overview modal */
+    .overview-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(8, 9, 11, 0.94);
+      backdrop-filter: blur(16px);
+      z-index: 400;
+      padding: 40px 56px;
+      overflow-y: auto;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.22s, visibility 0.22s;
+    }
+    .overview-modal.open { opacity: 1; visibility: visible; }
+    .overview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 26px;
+    }
+    .overview-head h2 { font-size: 22px; font-weight: 700; }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 20px;
+    }
+    .overview-card {
+      padding: 18px 20px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: #14161b;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.2s;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 124px;
+    }
+    .overview-card:hover { border-color: var(--amber-border); transform: translateY(-2px); }
+    .overview-card.current { border-color: var(--amber); background: rgba(245,213,153,0.08); }
+    .overview-card-num { font-family: var(--font-mono); font-size: 12px; color: var(--amber); }
+    .overview-card-title { font-size: 15px; font-weight: 650; color: var(--text-primary); line-height: 1.4; }
+    .overview-card-time { margin-top: auto; font-size: 12px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <div class="top-progress"><div class="top-progress-fill" id="progressFill"></div></div>
+
+  <div class="stage-viewport">
+    <div class="deck-scaler" id="deckScaler">
+
+      <!-- ============================================================
+           P1 · 封面页
+      ============================================================ -->
+      <section class="slide active" data-title="Orca & Orca Bot：从单点用 AI 到多 Agent 自动协作" data-time="0.5 分钟"
+        data-notes="开场（0.5分钟）：今天不讲泛泛的 Prompt 技巧，直接分享我近期在实战中用得最顺手的工具 Orca——它帮我把电脑里零散的 AI 工具统一编排起来，从单点问答升级到多 Agent 自动分工协作。">
+        <img class="s1-bg" src="./images/01-cover-hero.png" alt="Orca Multi-Agent Command Center" />
+        <div class="s1-scrim"></div>
+        <div class="s1-body">
+          <div class="s1-brand">
+            <span class="s1-logo-mark">O</span>
+            <span>ORCA &amp; ORCA BOT · 团队内部分享</span>
+          </div>
+          <div>
+            <div class="slide-kicker"><span class="dot"></span>MULTI-AGENT WORKFLOW</div>
+            <h1 class="s1-title">Orca &amp; Orca Bot：<br /><em>从单点用 AI 到多 Agent 自动协作</em></h1>
+            <p class="s1-subtitle">统一调度所有 Harness / IDE、自动化任务编排、团队真实案例演示与零成本起步指南</p>
+          </div>
+          <div class="s1-meta">
+            <span class="pill amber">30 分钟实战分享</span>
+            <span class="pill mint">含 4 组 1:1 交互现场演示</span>
+            <span class="pill">零成本免费模型起步清单</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P2 · 为什么介绍 Orca & 适合谁
+      ============================================================ -->
+      <section class="slide" data-title="为什么介绍 Orca & 适合哪三类同事" data-time="2.5 分钟"
+        data-notes="破冰（2.5分钟）：直接用两栏讲清——左边说我为什么推荐 Orca（一个统一调度所有 Harness/IDE 的入口、不只完成 0-1 还会自动编排分配、能有效分担突发与重复工作）；右边让同事对号入座（额度不够用、有重复性任务、或同时推进多件事怕打架的人，今天听完就能直接上手）。">
+        <div class="slide-inner">
+          <div class="slide-kicker"><span class="dot"></span>01 / WHY ORCA &amp; WHO IT FITS</div>
+          <h2 class="slide-h2">为什么要介绍 Orca？它最适合哪三类同事？</h2>
+          <p class="slide-sub">不替代你顺手的模型或工具，而是把它们拉到同一个入口自动分工、接力干活。</p>
+
+          <div class="s2-cols">
+            <!-- Left: Why Orca -->
+            <div class="s2-col why">
+              <div class="s2-col-head">
+                <span class="s2-col-title accent-amber">为什么介绍 Orca</span>
+                <span class="pill amber">3 个核心价值</span>
+              </div>
+              <div class="s2-list">
+                <div class="s2-item">
+                  <div class="s2-num">01</div>
+                  <div>
+                    <h3>一个调度所有 Harness / IDE 的地方</h3>
+                    <p>Claude Code、Codex、Antigravity、OpenCode、CodeBuddy 等原厂工具不用来回切，统一在一个工作台管理和派单。</p>
+                  </div>
+                </div>
+                <div class="s2-item">
+                  <div class="s2-num">02</div>
+                  <div>
+                    <h3>不只完成 0–1，还会自动编排与分配</h3>
+                    <p>你给总目标，Bot 自动拆解步骤、拉起独立工作区，按模型特长把子任务分配给不同 Agent 并行推进。</p>
+                  </div>
+                </div>
+                <div class="s2-item">
+                  <div class="s2-num">03</div>
+                  <div>
+                    <h3>有效分担你的突发与重复性工作</h3>
+                    <p>官网临时改稿/排障、每小时发版写 Changelog、每周自动汇总周报，交给常驻 Bot 与自动化稳稳接手。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Who It Fits -->
+            <div class="s2-col who">
+              <div class="s2-col-head">
+                <span class="s2-col-title accent-mint">最适合哪三类同事</span>
+                <span class="pill mint">对号入座</span>
+              </div>
+              <div class="s2-list">
+                <div class="s2-item">
+                  <div class="s2-num mint">01</div>
+                  <div>
+                    <h3>额度不够用的人</h3>
+                    <p>单个付费订阅一到高峰就触顶？在 Orca 里把已购主力与多款免费 CLI 混搭接力，用完平滑切换、工作不断流。</p>
+                  </div>
+                </div>
+                <div class="s2-item">
+                  <div class="s2-num mint">02</div>
+                  <div>
+                    <h3>有重复性任务的人</h3>
+                    <p>站点巡检、版本更新日志、周日报整理、固定规范审稿、重要邮件筛查——配一次 Bot + 定时任务，后续自动跑。</p>
+                  </div>
+                </div>
+                <div class="s2-item">
+                  <div class="s2-num mint">03</div>
+                  <div>
+                    <h3>同时推进多件事、怕切窗口切分支打架的人</h3>
+                    <p>每个并行任务独占独立 Git Worktree，一屏看清全部进展与待确认项，多线推进不互相覆盖。</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>Orca &amp; Orca Bot 团队分享</span>
+            <span class="mono">02 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P3 · 核心认知：Orchestrator vs Agent Harnesses
+      ============================================================ -->
+      <section class="slide" data-title="认知升维：Orca 是编排层而非又一个 IDE" data-time="2 分钟"
+        data-notes="概念拆解（2分钟）：区分 Agent Harness（原厂工具箱，如 Claude Code、Codex，哪怕 OpenCode 能切模型也还是单工具箱）与 Orchestrator（编排器）。Orca 站在上一层，把 44 个互不认识的现成 CLI 拉到同一张桌上组队。">
+        <div class="slide-inner">
+          <div class="slide-kicker"><span class="dot"></span>02 / ARCHITECTURE</div>
+          <h2 class="slide-h2">Orca 不是“又一个 AI IDE”，而是站在上面的编排层</h2>
+          <p class="slide-sub"><strong style="color:var(--text-primary)">Agent Harness</strong> 把单个模型用到极致；<strong class="accent-amber">Orca（Orchestrator）</strong> 把它们聚成一支协同团队。</p>
+
+          <div class="s3-grid">
+            <div class="s3-tiers">
+              <div class="s3-tier top">
+                <div class="s3-tier-head">
+                  <span class="s3-tier-title accent-amber">顶层 · Orca Orchestrator（编排中枢）</span>
+                  <span class="pill amber">跨工具协作</span>
+                </div>
+                <p>不取代底层客户端，统一负责 Bot 记忆与分工、点对点通讯、Worktree 隔离、Items 审批与定时自动化。</p>
+              </div>
+
+              <div class="s3-tier mid">
+                <div class="s3-tier-head">
+                  <span class="s3-tier-title accent-mint">中层 · Agent Harnesses（原厂执行工具箱）</span>
+                  <span class="pill mint">内置 44 个 CLI</span>
+                </div>
+                <p>保留 <span class="mono">Claude Code</span>、<span class="mono">Codex</span>、<span class="mono">Antigravity</span>、<span class="mono">OpenCode</span>、<span class="mono">CodeBuddy</span>、<span class="mono">Kiro</span> 等原厂最强循环，自由混搭。</p>
+              </div>
+
+              <div class="s3-tier">
+                <div class="s3-tier-head">
+                  <span class="s3-tier-title">底层 · 代码仓库、文档与协作工具</span>
+                  <span class="pill">真实生产资产</span>
+                </div>
+                <p>直连本地/远端 Git 仓库、业务规范文档、Slack、GitHub、Linear 与浏览器，直接交付可验收成品。</p>
+              </div>
+            </div>
+
+            <div class="art-blend s3-art">
+              <img src="./images/03-orchestrator-arch.png" alt="三层架构示意图" />
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>架构参考：Agent Harness vs Orchestrator 分层模型</span>
+            <span class="mono">03 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P4 · 3 个底层工程设计
+      ============================================================ -->
+      <section class="slide" data-title="为什么顺手又省钱？拆解 3 个底层设计" data-time="2 分钟"
+        data-notes="原理翻译（2分钟）：不用讲太硬核，就用三句大白话讲透：每人独立 Email 收件箱、敲命令按需翻手册省 Token、每人独立房间+派单编号不覆盖。研发听完会服气，非研发也能秒懂。">
+        <div class="slide-inner">
+          <div class="slide-kicker"><span class="dot"></span>03 / UNDER THE HOOD</div>
+          <h2 class="slide-h2">为什么顺手又省 Token？拆解 Orca 3 个关键工程设计</h2>
+          <p class="slide-sub">多 Agent 真正难的不是 Prompt，而是通讯、上下文开销与容错隔离。</p>
+
+          <div class="s4-cols">
+            <div class="s4-col">
+              <div class="s4-panel-stage"><div class="s4-panel-crop p1"></div></div>
+              <div class="s4-col-tag">01 · PERSISTENT MAILBOX</div>
+              <h3>持久化邮箱（独立 Email）</h3>
+              <div class="metaphor">每个 Agent 都有独立收件箱地址。</div>
+              <p class="benefit">A 缺资料直接给 B 发信并原地挂起，B 忙完回信后原地唤醒——真正点对点异步协作，彻底省去人工来回转述。</p>
+            </div>
+
+            <div class="s4-col">
+              <div class="s4-panel-stage"><div class="s4-panel-crop p2"></div></div>
+              <div class="s4-col-tag">02 · CLI + SKILL ON-DEMAND</div>
+              <h3>CLI + Skill 按需加载</h3>
+              <div class="metaphor">需要协作时翻一眼手册、敲一行命令。</div>
+              <p class="benefit">相比 MCP 每轮全量塞入工具定义，按需加载极省 Token；且只要能跑命令行的 Agent 就能零门槛接入。</p>
+            </div>
+
+            <div class="s4-col">
+              <div class="s4-panel-stage"><div class="s4-panel-crop p3"></div></div>
+              <div class="s4-col-tag">03 · WORKTREE + DISPATCH ID</div>
+              <h3>独立房间 + 编号防覆盖</h3>
+              <div class="metaphor">每次派单进独立 Git Worktree 并打唯一编号。</div>
+              <p class="benefit">并行改代码不打架；额度用尽可挂起等恢复；超时换人重派后，旧任务就算醒来也会被闸门拦截不覆盖新成果。</p>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>底层决定上限：从 Demo 玩具到稳定生产力</span>
+            <span class="mono">04 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P5 · 破冰入口：1:1 Orca 实景层次交互演示
+      ============================================================ -->
+      <section class="slide" data-title="破冰入口：一图看懂 Orca Bot 实景层次结构" data-time="2.5 分钟"
+        data-notes="实景解剖（2.5分钟）：这页直接用 1:1 实景窗口给同事指路——点右侧 5 张卡片（或让它自动巡览），左侧实时聚光高亮对应的真实界面区域：1. Bot 常驻岗位在左侧顶层；2. 每个具体需求在 Bot 下开独立任务 Chat；3. Bot 拆出的子任务 Workers 在独立 Worktree 并行跑；4. 所有进度和待你拍板收口到右侧 Items / Needs you；5. SOUL.md / MEMORY.md / skills / automations 全在右侧 Files 面板里明文可见。">
+        <div class="slide-inner">
+          <div class="slide-kicker mint"><span class="dot"></span>04 / LIVE UI ANATOMY</div>
+          <h2 class="slide-h2">刚打开觉得像程序员工具？一屏看懂 Orca Bot 的 5 层结构</h2>
+          <p class="slide-sub">点击右侧任意一层（或自动巡览），在左侧 1:1 Orca 实景界面里直接看清每一层长在哪里、怎么联动。</p>
+
+          <div class="s5-anatomy">
+            <!-- Left: 1:1 Orca Live Window with CSS Spotlight -->
+            <div class="s5-orca-bezel">
+              <div class="s5-orca-win" id="s5OrcaWin" data-focus="bot">
+                <div class="s5-win-top">
+                  <div class="s5-tl-row">
+                    <span class="s5-tl" style="background:#ff5f57"></span>
+                    <span class="s5-tl" style="background:#ffbd2e"></span>
+                    <span class="s5-tl" style="background:#28c840"></span>
+                    <span class="s5-win-title">Orca — Bot Workspace 实景结构</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="s5-focus-pill" id="s5FocusPill">高亮：01 · Bot（常驻岗位）</span>
+                    <button class="s5-tour-btn" id="s5TourBtn" onclick="toggleS5Tour()">⏸ 暂停巡览</button>
+                  </div>
+                </div>
+
+                <div class="s5-win-body">
+                  <!-- Col 1: Left Sidebar (Bot -> Task Chat -> Workers) -->
+                  <div class="s5-sb">
+                    <div class="s5-sb-sec">Bots</div>
+
+                    <div class="s5-zone s5-sb-bot" data-zone="bot">
+                      <div class="s5-sb-bot-l"><span class="s5-sb-av">W</span><span>Webby</span></div>
+                      <span class="s5-sb-badge">1 needs you</span>
+                    </div>
+
+                    <div class="s5-zone s5-sb-group" data-zone="task">
+                      <div class="s5-sb-sublabel">Chats · 任务对话</div>
+                      <div class="s5-sb-row"><span>Home Chat</span><span style="font-size:10px;color:#7e8492">12m</span></div>
+                      <div class="s5-sb-row active"><span>✦ About 页跨端修复</span></div>
+                    </div>
+
+                    <div class="s5-zone s5-sb-group" data-zone="worker">
+                      <div class="s5-sb-sublabel">Workers · 并行子任务</div>
+                      <div class="s5-sb-row">
+                        <span style="display:flex;align-items:center;gap:6px"><span class="s5-sb-dot"></span><span class="mono" style="font-size:10.5px">fix/about-tablet</span></span>
+                        <span style="font-size:9.5px;color:#eab308">Codex</span>
+                      </div>
+                      <div class="s5-sb-row">
+                        <span style="display:flex;align-items:center;gap:6px"><span class="s5-sb-dot"></span><span class="mono" style="font-size:10.5px">qa/nav-mobile</span></span>
+                        <span style="font-size:9.5px;color:#9ee29b">Free</span>
+                      </div>
+                    </div>
+
+                    <div class="s5-sb-other">
+                      <div>• Copy desk <span style="font-size:10px;opacity:0.7">Antigravity</span></div>
+                      <div>• Bubble <span style="font-size:10px;opacity:0.7">Automations</span></div>
+                    </div>
+                  </div>
+
+                  <!-- Col 2: Center Chat & Worker Dispatch -->
+                  <div class="s5-center">
+                    <div class="s5-pane-tab">✦ About 页跨端修复</div>
+
+                    <div class="s5-zone s5-user-bubble" data-zone="task">
+                      <div style="font-family:var(--font-mono);font-size:10px;color:var(--amber);margin-bottom:3px">主任务指令（你只说总目标）</div>
+                      帮我排查 About 页平板端照片错位，并同步检查手机端 Navbar 链接，修完先给我确认再发版。
+                    </div>
+
+                    <div class="s5-zone s5-dispatch-wrap" data-zone="worker">
+                      <div style="font-family:var(--font-mono);font-size:10px;color:#9ca3af">Bot 自动拆分子任务并派发后台 Workers</div>
+                      <div class="s5-dispatch-row">
+                        <div class="s5-dispatch-l">
+                          <span class="s5-dispatch-tag">Worker 1</span>
+                          <span class="mono" style="font-size:11px;color:#f3f4f6">fix/about-tablet</span>
+                        </div>
+                        <span style="font-size:10.5px;color:#eab308">Codex · 复现样式</span>
+                      </div>
+                      <div class="s5-dispatch-row">
+                        <div class="s5-dispatch-l">
+                          <span class="s5-dispatch-tag" style="color:var(--mint);background:rgba(158,226,155,0.12)">Worker 2</span>
+                          <span class="mono" style="font-size:11px;color:#f3f4f6">qa/nav-mobile</span>
+                        </div>
+                        <span style="font-size:10.5px;color:var(--mint)">OpenCode · 查链接</span>
+                      </div>
+                      <div class="s5-tool-mini">❯ 2 个独立 Git Worktree 并行执行，互不覆盖文件</div>
+                    </div>
+
+                    <div class="s5-composer-mini">
+                      <span>Ask anything, @ to mention bots...</span>
+                      <span class="mono">Codex</span>
+                    </div>
+                  </div>
+
+                  <!-- Col 3: Right Bot Drawer (Items / Needs you & Files / Automations) -->
+                  <div class="s5-right">
+                    <div class="s5-rtabs">
+                      <div class="s5-rtab active" id="s5TabItems" onclick="setS5Focus('items', true)">Items (1)</div>
+                      <div class="s5-rtab" id="s5TabFiles" onclick="setS5Focus('files', true)">Files · Cron</div>
+                    </div>
+
+                    <!-- View A: Items & Needs you -->
+                    <div class="s5-zone s5-rpanel" id="s5PanelItems" data-zone="items">
+                      <div class="s5-item-sec">NEEDS YOU · 待你拍板 (1)</div>
+                      <div class="s5-needs-card">
+                        <div class="s5-needs-title">#41 About 页照片修复方案已就绪，是否发布？</div>
+                        <div class="s5-needs-btns">
+                          <span class="s5-nbtn pri">批准并发布</span>
+                          <span class="s5-nbtn">先看预览</span>
+                        </div>
+                      </div>
+                      <div class="s5-item-sec" style="color:#8f95a3;margin-top:4px">IN PROGRESS · 进行中</div>
+                      <div class="s5-item-mini">#42 手机端 Navbar About 链接回归检查</div>
+                      <div class="s5-item-sec" style="color:#8f95a3;margin-top:2px">CLOSED · 已完成</div>
+                      <div class="s5-item-mini" style="opacity:0.65">#40 Free Discovery Call 按钮改色</div>
+                    </div>
+
+                    <!-- View B: Files (SOUL / MEMORY / skills) & Automations -->
+                    <div class="s5-zone s5-rpanel hidden" id="s5PanelFiles" data-zone="files">
+                      <div class="s5-item-sec" style="color:var(--mint)">BOT 文件夹 · 全透明纯文本</div>
+                      <div class="s5-file-row">
+                        <span class="s5-file-name">SOUL.md</span>
+                        <span class="s5-file-desc">岗位职责、输出口径与工作风格</span>
+                      </div>
+                      <div class="s5-file-row">
+                        <span class="s5-file-name">MEMORY.md</span>
+                        <span class="s5-file-desc">长期记住的项目规范与历史决策</span>
+                      </div>
+                      <div class="s5-file-row">
+                        <span class="s5-file-name">skills/</span>
+                        <span class="s5-file-desc">按需翻阅的操作手册与工具流程</span>
+                      </div>
+                      <div class="s5-item-sec" style="color:var(--amber);margin-top:3px">AUTOMATIONS · 定时规则</div>
+                      <div class="s5-item-mini">⏱ 每周一 09:00 官网只读巡检</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: 5 Clickable Hierarchy Cards -->
+            <div class="s5-steps" id="s5Steps">
+              <div class="s5-step-card active" data-s5="bot" onclick="setS5Focus('bot', true)">
+                <span class="s5-step-num">01</span>
+                <div>
+                  <h3>Bot（常驻岗位）</h3>
+                  <p>按固定职责建独立角色，一次配置长期复用，像带固定同事。</p>
+                </div>
+              </div>
+
+              <div class="s5-step-card" data-s5="task" onclick="setS5Focus('task', true)">
+                <span class="s5-step-num">02</span>
+                <div>
+                  <h3>任务 / Chat（主对话）</h3>
+                  <p>每个具体需求开一条独立 Chat，你只需提出总目标与验收要求。</p>
+                </div>
+              </div>
+
+              <div class="s5-step-card" data-s5="worker" onclick="setS5Focus('worker', true)">
+                <span class="s5-step-num">03</span>
+                <div>
+                  <h3>子任务 / Workers（后台并行）</h3>
+                  <p>Bot 自动拆分子任务，各自拉独立 Worktree、按专长派不同模型并行跑。</p>
+                </div>
+              </div>
+
+              <div class="s5-step-card mint-step" data-s5="items" onclick="setS5Focus('items', true)">
+                <span class="s5-step-num">04</span>
+                <div>
+                  <h3>Items &amp; Needs you（进度与拍板）</h3>
+                  <p>所有交付物收口到事项列表；需要人工决策时弹出快捷按钮叫你拍板。</p>
+                </div>
+              </div>
+
+              <div class="s5-step-card mint-step" data-s5="files" onclick="setS5Focus('files', true)">
+                <span class="s5-step-num">05</span>
+                <div>
+                  <h3>记忆文件 &amp; Automations（沉淀与定时）</h3>
+                  <p><span class="mono">SOUL.md</span> / <span class="mono">MEMORY.md</span> / <span class="mono">skills/</span> 全明文可编辑，配合定时任务无人值守。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>先看懂这 5 层关系，上手 Orca 只需 10 分钟</span>
+            <span class="mono">05 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P6 · 我的真实工作流（3 条真实在跑主线 + 人的角色）
+      ============================================================ -->
+      <section class="slide" data-title="我的真实工作流：每天在跑的 3 条自动化主线" data-time="2.5 分钟"
+        data-notes="真实工作流拆解（2.5分钟）：上一页讲完 Bot 的结构，这一页直接看我目前在本地 Orca 里每天真实跑起来的 3 条主线——官网改版与文案跨 Bot 对账、开源拆解与工具落地、以及每小时 0 Token 预检写 GitHub 日志 + 每日 Gmail 筛查 + 周进展汇总。右边我只管定规范和拍板。接下来 P7–P10 逐个现场演示（其中 P9 会再往外延伸一步，看看接入 Slack 群后的团队协作形态）。">
+        <div class="slide-inner">
+          <div class="slide-kicker mint"><span class="dot"></span>05 / REAL WORKFLOW</div>
+          <h2 class="slide-h2">我的真实工作流：我在本地每天在跑的 3 条主线</h2>
+          <p class="slide-sub">围绕 <strong style="color:var(--text-primary)">官网建设 + 商业文案 + 数字工具 + 日常管理</strong>，用 4 个常驻 Bot 把突发与重复工作接走。</p>
+
+          <div class="wf-board">
+            <!-- Left: 3 Live Horizontal Tracks -->
+            <div class="wf-tracks">
+              <!-- Track 1 -->
+              <div class="wf-track amber">
+                <div class="wf-track-left">
+                  <span class="wf-track-tag">TRACK 01 · 跨 Bot 联动</span>
+                  <h4>官网页面改版与口径对齐</h4>
+                  <p>页面调整、跨端样式排查、英文文案统一</p>
+                </div>
+                <div class="wf-track-mid">
+                  <div class="wf-bot-chips">
+                    <span class="wf-chip"><span class="wf-chip-av" style="background:linear-gradient(135deg,#f5d599,#d99b3e)">W</span>Webby <span class="wf-chip-model">Codex</span></span>
+                    <span class="wf-chip-link">⇄ Mailbox 对账</span>
+                    <span class="wf-chip"><span class="wf-chip-av" style="background:linear-gradient(135deg,#9ee29b,#3fb950)">C</span>Copy desk <span class="wf-chip-model">Antigravity</span></span>
+                  </div>
+                  <p class="wf-track-desc">Webby 负责官网工程改版与多端验收；Copy desk 按品牌规范撰写英文商业文案，并主动调取官网最新版本核对口径偏差。</p>
+                </div>
+                <div class="wf-track-out">
+                  <span class="wf-out-label">DELIVERABLE</span>
+                  <p>多端验收通过的页面 + 统一口径的成稿</p>
+                </div>
+              </div>
+
+              <!-- Track 2 -->
+              <div class="wf-track mint">
+                <div class="wf-track-left">
+                  <span class="wf-track-tag mint">TRACK 02 · Bot + Worker</span>
+                  <h4>开源拆解与数字工具落地</h4>
+                  <p>评估开源项目、定制营销与效率工具</p>
+                </div>
+                <div class="wf-track-mid">
+                  <div class="wf-bot-chips">
+                    <span class="wf-chip"><span class="wf-chip-av" style="background:linear-gradient(135deg,#e79678,#d97757)">T</span>TooToo <span class="wf-chip-model">Claude</span></span>
+                    <span class="wf-chip-link" style="color:var(--mint)">→ 派独立 Worktree Workers</span>
+                  </div>
+                  <p class="wf-track-desc">先读懂现有开源架构并规划移植/改造方案（如 Tymeslot 预约方案替换），再自动拉起后台 Worker 并行写代码与跑验证。</p>
+                </div>
+                <div class="wf-track-out">
+                  <span class="wf-out-label">DELIVERABLE</span>
+                  <p>可运行工具代码 + Diff 审查记录</p>
+                </div>
+              </div>
+
+              <!-- Track 3 -->
+              <div class="wf-track blue">
+                <div class="wf-track-left">
+                  <span class="wf-track-tag blue">TRACK 03 · 定时自动化</span>
+                  <h4>发版归档与日常信息汇总</h4>
+                  <p>发版写日志、筛邮件、整理每周进展</p>
+                </div>
+                <div class="wf-track-mid">
+                  <div class="wf-bot-chips">
+                    <span class="wf-chip"><span class="wf-chip-av" style="background:linear-gradient(135deg,#60a5fa,#3b82f6)">B</span>Bubble <span class="wf-chip-model">Codex · Cron</span></span>
+                    <span class="wf-chip-link" style="color:#93c5fd">→ GitHub / Gmail / 跨 Bot 聚合</span>
+                  </div>
+                  <p class="wf-track-desc">每小时 0 Token 预检官网发版自动写 GitHub Changelog（已跑 103 次）；每日定时筛查 Gmail 重要邮件，并汇总其他 Bot 每周进展。</p>
+                </div>
+                <div class="wf-track-out">
+                  <span class="wf-out-label">DELIVERABLE</span>
+                  <p>私有 GitHub 日志 + 每日邮件摘要 + 周进展</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="wf-arrow-col">→</div>
+
+            <!-- Right: Human Gate -->
+            <div class="wf-col gate">
+              <div class="wf-col-head">
+                <span class="wf-col-title accent-mint">我的角色</span>
+                <span class="pill mint">HUMAN GATE</span>
+              </div>
+              <div class="wf-gate-card">
+                <h4>① 沉淀一次规范</h4>
+                <p>把业务要求写进 SOUL / MEMORY，新对话直接沿用</p>
+              </div>
+              <div class="wf-gate-card">
+                <h4>② 关键节点拍板</h4>
+                <p>在 Orca Items（Needs you）或手机 App 一键放行</p>
+              </div>
+              <div class="wf-gate-card">
+                <h4>③ 只验收成品</h4>
+                <p>直接看 Diff、验收截图与 GitHub 日志，不盯过程</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="wf-quote-bar">
+            <span>核心心法：<span class="accent-amber">按专长固定常驻岗位</span>，<span class="accent-mint">日常重复交给自动化</span>，人只做关键拍板。</span>
+            <span class="pill amber">接下来 P7–P10 现场演示（含 Slack 延伸场景）→</span>
+          </div>
+
+          <div class="slide-footer" style="margin-top:10px;padding-top:10px;">
+            <span>Geniotek Marketing 本地真实在跑工作流</span>
+            <span class="mono">06 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P8 · LIVE DEMO 上（直接内嵌 1:1 Orca 交互演示台）
+      ============================================================ -->
+      <section class="slide" data-title="Live Demo（上）：Bot 记忆与多 Worker 并行" data-time="5 分钟"
+        data-notes="现场演示上（5分钟）：直接在下方 1:1 交互演示台里重点演 Tab 1（Copy desk 写入 MEMORY.md 后新会话零 Prompt 复用）和 Tab 2（Webby 拉起 3 个免费+旗舰混合 Worktree 并行跑测试、Diff 行批注与 Needs you 一键拍板）。按 Space 可随时暂停讲解。">
+        <div class="demo-slide-inner">
+          <div class="demo-header">
+            <div class="demo-title-group">
+              <span class="pill amber">LIVE DEMO · PART 1</span>
+              <h2>Bot 记忆规范（Tab 1）&amp; 多 Worker 并行与拍板（Tab 2）</h2>
+            </div>
+            <div class="demo-actions">
+              <span class="pill">点击窗口内按 Space 暂停 · 1/2 切幕</span>
+              <button class="demo-btn" onclick="reloadDemo('demoFrame1')">↻ 重播</button>
+              <a class="demo-btn primary" href="./orca-team-demo.html?tab=0" target="_blank">↗ 新窗口全屏演示</a>
+            </div>
+          </div>
+          <div class="demo-frame-wrap">
+            <iframe id="demoFrame1" data-src="./orca-team-demo.html?tab=0&amp;hidebar=1" src="about:blank" title="Orca 1:1 交互演示台（上）"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P9 · LIVE DEMO 下（跨 Bot 邮箱协作 + 定时自动化与手机审批）
+      ============================================================ -->
+      <section class="slide" data-title="Live Demo（下）：跨 Bot 邮箱协作与手机审批" data-time="4 分钟"
+        data-notes="现场演示下（4分钟）：切到 Tab 3 演示 Copy desk（Antigravity）通过独立邮箱向 Webby（Codex）索要官网最新版本与审稿标准，零人工复制粘贴；再切 Tab 4 展示每小时自动写更新日志 + 右侧滑出 iPhone 点按钮审批触发桌面端自动修 Bug。">
+        <div class="demo-slide-inner">
+          <div class="demo-header">
+            <div class="demo-title-group">
+              <span class="pill mint">LIVE DEMO · PART 2</span>
+              <h2>跨 Bot 邮箱协作（Tab 3）&amp; 定时自动化与手机审批（Tab 4）</h2>
+            </div>
+            <div class="demo-actions">
+              <span class="pill">点击窗口内按 3/4 切幕 · Space 暂停</span>
+              <button class="demo-btn" onclick="reloadDemo('demoFrame2')">↻ 重播</button>
+              <a class="demo-btn primary" href="./orca-team-demo.html?tab=2" target="_blank">↗ 新窗口全屏演示</a>
+            </div>
+          </div>
+          <div class="demo-frame-wrap">
+            <iframe id="demoFrame2" data-src="./orca-team-demo.html?tab=2&amp;hidebar=1" src="about:blank" title="Orca 1:1 交互演示台（下）"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P9 · LIVE DEMO 续（团队进阶场景：Orca Bots × Slack 群聊协作）
+      ============================================================ -->
+      <section class="slide" data-title="团队进阶场景：Orca Bots × Slack 群聊协作" data-time="4 分钟"
+        data-notes="团队协作延伸（4分钟）：前面 P6/P7/P8 是我目前每天在本地跑的个人工作流；这一页展示如果团队一起把 Bots 接进 Slack 群，协作还能再往前走一步（以下能力均已核验 Orca 原生支持）。场景 1（#website-updates）：Bubble 播报 Blog 上线，Jane Chang 群里一句话 @Webby 改词并同步 SEO；场景 2（#website-qa）：Eric Ho 报 About 页照片平板错位，Webby 自主查证并弹出原生 Slack 审批按钮，Jase Lee 点按钮批准后自动修复并回传对比图；场景 3（#team-updates）：周五 17:30 自动聚合周报并 @Jase Lee 确认下周事项。按 1–3 切幕，Space 暂停。">
+        <div class="demo-slide-inner">
+          <div class="demo-header">
+            <div class="demo-title-group">
+              <span class="pill amber">TEAM EXTENSION · SLACK</span>
+              <h2>团队进阶场景｜接入 Slack 群后：改稿 · 查障审批 · 自动周报</h2>
+            </div>
+            <div class="demo-actions">
+              <span class="pill">点击窗口内按 1–3 切场景 · Space 暂停</span>
+              <button class="demo-btn" onclick="reloadDemo('demoFrame3')">↻ 重播</button>
+              <a class="demo-btn primary" href="./orca-slack-demo.html?tab=0" target="_blank">↗ 新窗口全屏演示</a>
+            </div>
+          </div>
+          <div class="demo-frame-wrap">
+            <iframe id="demoFrame3" data-src="./orca-slack-demo.html?tab=0&amp;hidebar=1" src="about:blank" title="Orca Bots × Slack 1:1 交互演示台"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P11 · LIVE DEMO 续（官网发布自动归档 Changelog 至团队 GitHub）
+      ============================================================ -->
+      <section class="slide" data-title="Live Demo（续）：官网发布自动写 Changelog 推 GitHub" data-time="2.5 分钟"
+        data-notes="生产级真实案例（2.5分钟，已稳定运行 103 次）：官网改版发布快，但没人记得写更新日志。重点讲三个省心设计：① 每小时先跑轻量 Python 预检脚本，无发布直接 skipped 0 Token 跳过；② 真捕获到新发布才唤醒 Bubble，实测对比线上 HTML/CSS 与 sitemap 提炼人话变更（排除无内容空重建）；③ 自动追加 CHANGELOG.md + 生成独立 releases/*.md 详情，推送团队 GitHub 私有库 main 分支并更新本地基线防重。点击右侧可自由切看 CHANGELOG.md 与独立发布详情。">
+        <div class="demo-slide-inner">
+          <div class="demo-header">
+            <div class="demo-title-group">
+              <span class="pill mint">LIVE DEMO · PART 4 · GITHUB</span>
+              <h2>发布即归档：官网 0 Token 预检 → 自动写 Changelog 推团队 GitHub</h2>
+            </div>
+            <div class="demo-actions">
+              <span class="pill">点击窗口内按 1–3 切阶段 · Space 暂停</span>
+              <button class="demo-btn" onclick="reloadDemo('demoFrame4')">↻ 重播</button>
+              <a class="demo-btn primary" href="./orca-changelog-demo.html?tab=0" target="_blank">↗ 新窗口全屏演示</a>
+            </div>
+          </div>
+          <div class="demo-frame-wrap">
+            <iframe id="demoFrame4" data-src="./orca-changelog-demo.html?tab=0&amp;hidebar=1" src="about:blank" title="Orca Automation × GitHub Changelog 1:1 交互演示台"></iframe>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P10 · 零成本上手：免费 Agent 清单
+      ============================================================ -->
+      <section class="slide" data-title="零成本起步：Orca 支持的免费 Agent 与额度" data-time="2.5 分钟"
+        data-notes="零成本清单（2.5分钟）：Orca 内置支持 44 个 CLI（其中 22 个可直接驱动 Bot）。推荐同事今天先装 OpenCode + CodeBuddy 或 Antigravity/Kiro 试水。提醒两个坑：Qwen Code 免费 OAuth 与 Amp 广告档都已停用，别白折腾。">
+        <div class="slide-inner">
+          <div class="slide-kicker mint"><span class="dot"></span>07 / ZERO-COST STARTER KIT</div>
+          <h2 class="slide-h2">零成本上手：Orca 免费 Agent 与额度速查</h2>
+          <p class="slide-sub">内置支持 <strong style="color:var(--text-primary)">44 个 CLI Agent</strong>（其中 <strong class="accent-mint">22 个原生支持 Bot</strong>）——挑下面几个免付费档，今天就能跑通。</p>
+
+          <table class="s10-table">
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th>原生 Bot</th>
+                <th>免费可调用模型</th>
+                <th>免费额度与刷新机制</th>
+                <th>推荐理由</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>OpenCode</td>
+                <td><span class="pill mint">✅ 支持</span></td>
+                <td>~10 个轮换免费模型（含 DeepSeek / MiMo / Nemotron Free）</td>
+                <td>免绑卡，动态滚动上限</td>
+                <td>免费模型最全，试水首选</td>
+              </tr>
+              <tr>
+                <td>CodeBuddy（腾讯）</td>
+                <td><span class="pill mint">✅ 支持</span></td>
+                <td>国内版 Hunyuan / DeepSeek；国际版含主流模型</td>
+                <td><strong style="color:var(--text-primary)">100 Credits/月</strong> + 新人体验包</td>
+                <td>国内网络直连最稳</td>
+              </tr>
+              <tr>
+                <td>Antigravity（Google）</td>
+                <td><span class="pill mint">✅ 支持</span></td>
+                <td>Gemini 轻量 / 高效系列</td>
+                <td>个人 Google 账号<strong style="color:var(--text-primary)">每周刷新配额</strong></td>
+                <td>文档、文案与轻量任务顺手</td>
+              </tr>
+              <tr>
+                <td>Kiro（AWS）</td>
+                <td><span class="pill mint">✅ 支持</span></td>
+                <td>开源权重 + Claude Sonnet 4.5 等指定子集</td>
+                <td>免绑卡，<strong style="color:var(--text-primary)">50 Credits/月</strong></td>
+                <td>零成本白嫖 Claude 系列</td>
+              </tr>
+              <tr>
+                <td>GitHub Copilot CLI</td>
+                <td><span class="pill mint">✅ 支持</span></td>
+                <td>GPT-5 mini / Claude Haiku 4.5 等轻量模型</td>
+                <td>Copilot Free 月度有限 Chat/Agent 额度</td>
+                <td>已有 GitHub 账号零注册</td>
+              </tr>
+              <tr>
+                <td>Kilocode / Freebuff</td>
+                <td><span class="pill amber">Kilo ✅</span></td>
+                <td><span class="mono">(free)</span> 模型池 / 广告赞助不限量模型</td>
+                <td>0 Credit / 每日免费会话时长</td>
+                <td>开源与个人项目补充火力</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="s10-notes">
+            <div class="s10-note" style="border-color:rgba(242,139,130,0.28)">
+              <strong style="color:var(--coral)">⚠️ 避坑提醒：</strong><span class="mono">Qwen Code</span> 免费 OAuth（2026 年 4 月停）与 <span class="mono">Amp</span> 广告免费档均已下线，不必白折腾；额度政策以各 CLI 的 <span class="mono">/models</span> 与 <span class="mono">/usage</span> 为准。
+            </div>
+            <div class="s10-note" style="border-color:var(--mint-border)">
+              <strong style="color:var(--mint)">🎁 隐藏福利 &amp; 本地路线：</strong>若公司已购付费 Jira Cloud，<strong>Rovo Dev</strong> 自带 <strong>350 Credits/人/月</strong>；本地跑得动 Ollama 也可用 OpenCode / Cline / Aider 零费用接入。
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>建议策略：1 个已订阅主力模型协调 + 2 个免费模型执行</span>
+            <span class="mono">11 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P11 · 团队安全与权限红线
+      ============================================================ -->
+      <section class="slide" data-title="团队必看：两条安全与权限红线" data-time="1.5 分钟"
+        data-notes="安全边界（1.5分钟）：严肃讲清楚两条底线——免费公共模型不传公司核心代码与密钥；新手装完先去 Settings 切 Manual 权限模式，Worktree 是代码隔离不是安全沙盒。">
+        <div class="slide-inner">
+          <div class="slide-kicker"><span class="dot"></span>08 / SECURITY &amp; GOVERNANCE</div>
+          <h2 class="slide-h2">团队上手前必看：守住两条安全与权限红线</h2>
+          <p class="slide-sub">鼓励大家大胆试用，但必须明确数据隐私与本地执行边界。</p>
+
+          <div class="s11-art">
+            <img src="./images/07-safety-guardrails.png" alt="数据隐私盾牌与权限开关" />
+          </div>
+
+          <div class="s11-cards">
+            <div class="card card-amber s11-card">
+              <div class="pill amber" style="align-self:flex-start">红线 01 · DATA PRIVACY</div>
+              <h3>免费公共模型 ≠ 零代价</h3>
+              <p>OpenCode、Kilocode、Freebuff 等的免费或广告赞助模型，上游可能留存提示词用于模型训练与改进。</p>
+              <div class="s11-rule"><strong>团队准则：</strong>练手、开源项目、脱敏示例随便用免费档；<strong>公司核心代码、密钥、客户数据一律走合规付费账号或本地私有模型</strong>。</div>
+            </div>
+
+            <div class="card card-mint s11-card mint-accent">
+              <div class="pill mint" style="align-self:flex-start">红线 02 · EXECUTION PERMISSION</div>
+              <h3>先 Manual，熟悉后再按需开 Yolo</h3>
+              <p>Orca 默认为部分 CLI 传入自动放行参数，且 Git Worktree 仅做代码分支隔离，并非系统级安全沙盒。</p>
+              <div class="s11-rule"><strong>团队准则：</strong>装完第一步进 <span class="mono">Settings → Agents → Agent Permissions</span> 切至 <strong>Manual</strong>，熟悉后再针对信任任务放权。</div>
+            </div>
+          </div>
+
+          <div class="slide-footer">
+            <span>安全先行，才能在团队里长期放心推广</span>
+            <span class="mono">12 / 13</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================
+           P12 · 结尾：会后 15 分钟行动清单
+      ============================================================ -->
+      <section class="slide" data-title="会后 15 分钟：跑通你的第一个 Orca Bot" data-time="1 分钟 + Q&A"
+        data-notes="收口号召（1分钟 + 5分钟 Q&A）：别光听完收藏，今天下班前花 15 分钟按这 3 步搭起自己最刚需的第一个 Bot，欢迎在团队群里晒出你的 Bot 分工，一起沉淀公司的 Skill 和最佳实践！">
+        <div class="slide-inner">
+          <div class="slide-kicker mint"><span class="dot"></span>09 / GET STARTED TODAY</div>
+          <h2 class="slide-h2">会后 15 分钟，搭起你的第一个 Orca Bot</h2>
+          <p class="slide-sub">不用一次配完所有功能——今天跑通最小闭环，明天你就会爱上这种节奏。</p>
+
+          <div class="s12-steps">
+            <div class="s12-step">
+              <div>
+                <div class="s12-step-head">
+                  <span class="s12-step-num">01</span>
+                  <span class="pill">3 分钟</span>
+                </div>
+                <h3>下载安装 &amp; 切 Manual</h3>
+                <p>安装 Orca 桌面端（支持 macOS / Windows / Linux），首次打开先在 Settings 里把权限设为 <span class="mono">Manual</span>。</p>
+              </div>
+              <div class="s12-code">brew install --cask stablyai/orca/orca</div>
+            </div>
+
+            <div class="s12-step">
+              <div>
+                <div class="s12-step-head">
+                  <span class="s12-step-num">02</span>
+                  <span class="pill mint">5 分钟</span>
+                </div>
+                <h3>接上“1 主力 + 2 免费”</h3>
+                <p>进 <span class="mono">Settings → Agents</span>，连上你已有的付费 CLI，再装上 <span class="mono">OpenCode</span> 和 <span class="mono">CodeBuddy</span>（或 Antigravity / Kiro）。</p>
+              </div>
+              <div class="s12-code">opencode models | grep free</div>
+            </div>
+
+            <div class="s12-step">
+              <div>
+                <div class="s12-step-head">
+                  <span class="s12-step-num">03</span>
+                  <span class="pill amber">7 分钟</span>
+                </div>
+                <h3>捏 1 个你最刚需的 Bot</h3>
+                <p>写一句职责建 Bot（周报整理 / PR 审稿 / 文案核对），喂它 3 条你的个人规范写入 <span class="mono">MEMORY.md</span>，立刻派第一个任务。</p>
+              </div>
+              <div class="s12-code">SOUL.md + MEMORY.md → 第一个任务</div>
+            </div>
+          </div>
+
+          <div class="s12-cta">
+            <div class="s12-cta-left">
+              <h3>Q&amp;A · 欢迎在团队群里晒出你的第一个 Bot 分工</h3>
+              <p>一起积累公司内部的 Skill 手册、审稿规范与自动化模板，让每个人都带上一支 AI 小队。</p>
+            </div>
+            <div class="s12-url">orca.dev/download</div>
+          </div>
+
+          <div class="slide-footer">
+            <span>感谢聆听 · 快捷键：← → 翻页 · N 演讲者备注 · G 全局缩略图 · F 全屏</span>
+            <span class="mono">13 / 13</span>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /.deck-scaler -->
+  </div><!-- /.stage-viewport -->
+
+  <!-- Speaker Notes Drawer -->
+  <div class="notes-drawer" id="notesDrawer">
+    <div class="notes-label" id="notesLabel">SPEAKER NOTES</div>
+    <div class="notes-text" id="notesText"></div>
+  </div>
+
+  <!-- Floating HUD -->
+  <div class="hud-bar" id="hudBar">
+    <button class="hud-btn" onclick="prevSlide()" title="上一页 (←)">← 上一页</button>
+    <span class="hud-counter" id="hudCounter">01 / 13</span>
+    <button class="hud-btn" onclick="nextSlide()" title="下一页 (→)">下一页 →</button>
+    <span class="hud-sep"></span>
+    <button class="hud-btn" id="btnNotes" onclick="toggleNotes()" title="演讲者备注 (N)">备注 N</button>
+    <button class="hud-btn" id="btnGrid" onclick="toggleOverview()" title="全部页面 (G)">目录 G</button>
+    <button class="hud-btn" onclick="toggleFullscreen()" title="全屏投屏 (F)">全屏 F</button>
+    <button class="hud-btn" onclick="toggleHud()" title="隐藏控制条 (H)">隐藏 H</button>
+  </div>
+
+  <!-- Slide Overview Modal -->
+  <div class="overview-modal" id="overviewModal">
+    <div class="overview-head">
+      <h2>全部 13 页目录（点击任意页跳转）</h2>
+      <button class="hud-btn" onclick="toggleOverview()">关闭 Esc</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const total = slides.length;
+    let current = 0;
+
+    const deckScaler = document.getElementById('deckScaler');
+    const progressFill = document.getElementById('progressFill');
+    const hudCounter = document.getElementById('hudCounter');
+    const notesDrawer = document.getElementById('notesDrawer');
+    const notesLabel = document.getElementById('notesLabel');
+    const notesText = document.getElementById('notesText');
+    const btnNotes = document.getElementById('btnNotes');
+    const overviewModal = document.getElementById('overviewModal');
+    const overviewGrid = document.getElementById('overviewGrid');
+    const hudBar = document.getElementById('hudBar');
+
+    function fitStage() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pad = vw >= 1024 ? 20 : 8;
+      const scale = Math.min((vw - pad) / 1440, (vh - pad) / 810);
+      deckScaler.style.transform = `scale(${Math.max(0.25, scale)})`;
+    }
+
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function showSlide(index) {
+      current = Math.max(0, Math.min(total - 1, index));
+      slides.forEach((s, i) => s.classList.toggle('active', i === current));
+      const pct = ((current + 1) / total) * 100;
+      progressFill.style.width = `${pct}%`;
+      hudCounter.textContent = `${pad2(current + 1)} / ${pad2(total)}`;
+
+      const activeSlide = slides[current];
+      const title = activeSlide.dataset.title || '';
+      const time = activeSlide.dataset.time || '';
+      notesLabel.textContent = `P${current + 1} · ${title}（建议 ${time}）`;
+      notesText.textContent = activeSlide.dataset.notes || '';
+
+      renderOverview();
+      syncDemoFrames(current);
+      syncS5Tour(current);
+      try { history.replaceState(null, '', `#slide-${current + 1}`); } catch (_) {}
+    }
+
+    // ── P5 1:1 Interactive Anatomy Spotlight Controller ──
+    const S5_ORDER = ['bot', 'task', 'worker', 'items', 'files'];
+    const S5_LABELS = {
+      bot:    '高亮：01 · Bot（常驻岗位）',
+      task:   '高亮：02 · 任务 / Chat（主对话）',
+      worker: '高亮：03 · 子任务 / Workers（后台并行）',
+      items:  '高亮：04 · Items & Needs you（进度与拍板）',
+      files:  '高亮：05 · 记忆文件 & Automations'
+    };
+    let s5Focus = 'bot';
+    let s5TourRunning = true;
+    let s5Timer = null;
+
+    function setS5Focus(zone, fromUser = false) {
+      s5Focus = zone;
+      const win = document.getElementById('s5OrcaWin');
+      const pill = document.getElementById('s5FocusPill');
+      const panelItems = document.getElementById('s5PanelItems');
+      const panelFiles = document.getElementById('s5PanelFiles');
+      const tabItems = document.getElementById('s5TabItems');
+      const tabFiles = document.getElementById('s5TabFiles');
+      if (win) win.dataset.focus = zone;
+      if (pill) pill.textContent = S5_LABELS[zone] || '';
+
+      const showFiles = zone === 'files';
+      if (panelItems) panelItems.classList.toggle('hidden', showFiles);
+      if (panelFiles) panelFiles.classList.toggle('hidden', !showFiles);
+      if (tabItems) tabItems.classList.toggle('active', !showFiles);
+      if (tabFiles) tabFiles.classList.toggle('active', showFiles);
+
+      document.querySelectorAll('.s5-step-card').forEach((card) => {
+        card.classList.toggle('active', card.dataset.s5 === zone);
+      });
+
+      if (fromUser) {
+        s5TourRunning = false;
+        stopS5Timer();
+        updateS5TourBtn();
+      }
+    }
+
+    function updateS5TourBtn() {
+      const btn = document.getElementById('s5TourBtn');
+      if (btn) btn.textContent = s5TourRunning ? '⏸ 暂停巡览' : '▶ 自动巡览';
+    }
+
+    function stopS5Timer() {
+      if (s5Timer) { clearInterval(s5Timer); s5Timer = null; }
+    }
+
+    function startS5Timer() {
+      stopS5Timer();
+      s5Timer = setInterval(() => {
+        if (!s5TourRunning || current !== 4) return;
+        const idx = (S5_ORDER.indexOf(s5Focus) + 1) % S5_ORDER.length;
+        setS5Focus(S5_ORDER[idx], false);
+      }, 3600);
+    }
+
+    function toggleS5Tour() {
+      s5TourRunning = !s5TourRunning;
+      updateS5TourBtn();
+      if (s5TourRunning) startS5Timer();
+      else stopS5Timer();
+    }
+
+    function syncS5Tour(slideIdx) {
+      if (slideIdx === 4) {
+        s5TourRunning = true;
+        setS5Focus('bot', false);
+        updateS5TourBtn();
+        startS5Timer();
+      } else {
+        stopS5Timer();
+      }
+    }
+
+    function syncDemoFrames(slideIdx) {
+      const mapping = [
+        { id: 'demoFrame1', idx: 6 },
+        { id: 'demoFrame2', idx: 7 },
+        { id: 'demoFrame3', idx: 8 },
+        { id: 'demoFrame4', idx: 9 }
+      ];
+      mapping.forEach(({ id, idx }) => {
+        const frame = document.getElementById(id);
+        if (!frame) return;
+        if (slideIdx === idx) {
+          if (frame.getAttribute('src') !== frame.dataset.src) {
+            frame.setAttribute('src', frame.dataset.src);
+          }
+        } else if (frame.getAttribute('src') !== 'about:blank') {
+          frame.setAttribute('src', 'about:blank');
+        }
+      });
+    }
+
+    function nextSlide() { showSlide(current + 1); }
+    function prevSlide() { showSlide(current - 1); }
+
+    function toggleNotes() {
+      const open = notesDrawer.classList.toggle('open');
+      btnNotes.classList.toggle('active', open);
+    }
+
+    function toggleOverview() {
+      overviewModal.classList.toggle('open');
+    }
+
+    function toggleHud() {
+      hudBar.classList.toggle('hidden');
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    }
+
+    function reloadDemo(id) {
+      const frame = document.getElementById(id);
+      if (frame) frame.src = frame.dataset.src || frame.src;
+    }
+
+    function renderOverview() {
+      overviewGrid.innerHTML = '';
+      slides.forEach((s, i) => {
+        const card = document.createElement('div');
+        card.className = 'overview-card' + (i === current ? ' current' : '');
+        card.innerHTML = `
+          <div class="overview-card-num">SLIDE ${pad2(i + 1)}</div>
+          <div class="overview-card-title">${s.dataset.title || ''}</div>
+          <div class="overview-card-time">建议时长：${s.dataset.time || '-'}</div>
+        `;
+        card.onclick = () => {
+          showSlide(i);
+          overviewModal.classList.remove('open');
+        };
+        overviewGrid.appendChild(card);
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        overviewModal.classList.remove('open');
+        notesDrawer.classList.remove('open');
+        btnNotes.classList.remove('active');
+        return;
+      }
+      if (overviewModal.classList.contains('open')) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextSlide(); }
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevSlide(); }
+      else if (e.key === 'Home') { e.preventDefault(); showSlide(0); }
+      else if (e.key === 'End') { e.preventDefault(); showSlide(total - 1); }
+      else if (e.key === 'n' || e.key === 'N') { toggleNotes(); }
+      else if (e.key === 'g' || e.key === 'G') { toggleOverview(); }
+      else if (e.key === 'f' || e.key === 'F') { toggleFullscreen(); }
+      else if (e.key === 'h' || e.key === 'H') { toggleHud(); }
+      else if (current === 4 && e.key >= '1' && e.key <= '5') {
+        setS5Focus(S5_ORDER[parseInt(e.key, 10) - 1], true);
+      } else if (current === 4 && e.code === 'Space') {
+        e.preventDefault();
+        toggleS5Tour();
+      }
+    });
+
+    window.addEventListener('resize', fitStage);
+    fitStage();
+
+    const hashMatch = location.hash.match(/^#slide-(\d+)$/);
+    showSlide(hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0);
+    const s5Param = new URLSearchParams(location.search).get('s5');
+    if (s5Param && S5_ORDER.includes(s5Param)) setS5Focus(s5Param, true);
+  </script>
+</body>
+</html>
